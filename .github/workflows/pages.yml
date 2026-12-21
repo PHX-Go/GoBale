@@ -27,7 +27,22 @@ jobs:
       - name: Build static site
         run: |
           mkdir -p _site
-          cp GUIDE.md _site/GUIDE.md
+          GUIDE_SRC=""
+          for p in "GUIDE.md" "docs/GUIDE.md" "guide.md" "docs/guide.md"; do
+            if [ -f "$p" ]; then
+              GUIDE_SRC="$p"
+              break
+            fi
+          done
+
+          if [ -n "$GUIDE_SRC" ]; then
+            cp "$GUIDE_SRC" _site/GUIDE.md
+          else
+            echo "::warning::GUIDE.md not found in repo root or docs/"
+            ls -la
+            printf "# راهنمای GoBale\n\nفایل GUIDE.md در شاخهٔ فعلی یافت نشد.\n" > _site/GUIDE.md
+          fi
+
           cat << 'EOF' > _site/index.html
           <!doctype html>
           <html lang="fa" dir="rtl">
@@ -36,9 +51,11 @@ jobs:
             <meta name="viewport" content="width=device-width, initial-scale=1" />
             <title>راهنمای جامع GoBale</title>
             <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5/github-markdown-light.min.css" />
+            <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" />
             <style>
-              body { margin: 0; background: #f6f8fa; }
-              .markdown-body { max-width: 960px; margin: 24px auto; padding: 32px; background: #fff; border-radius: 8px; }
+              body { margin: 0; background: #f6f8fa; font-family: "Vazirmatn", sans-serif; }
+              .markdown-body { max-width: 960px; margin: 24px auto; padding: 32px; background: #fff; border-radius: 8px; font-family: "Vazirmatn", sans-serif; }
+              .markdown-body pre, .markdown-body code { direction: ltr; text-align: left; }
             </style>
           </head>
           <body>
