@@ -45,26 +45,300 @@ jobs:
 
           cat << 'EOF' > _site/index.html
           <!doctype html>
-          <html lang="fa" dir="rtl">
+          <html lang="fa" dir="rtl" data-theme="light">
           <head>
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1" />
             <title>راهنمای جامع GoBale</title>
-            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5/github-markdown-light.min.css" />
             <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" />
             <style>
-              body { margin: 0; background: #f6f8fa; font-family: "Vazirmatn", sans-serif; }
-              .markdown-body { max-width: 960px; margin: 24px auto; padding: 32px; background: #fff; border-radius: 8px; font-family: "Vazirmatn", sans-serif; }
-              .markdown-body pre, .markdown-body code { direction: ltr; text-align: left; }
+              :root {
+                --bg: #f4f6f9;
+                --surface: #ffffff;
+                --surface-2: #f8fafc;
+                --text: #0f172a;
+                --muted: #475569;
+                --border: #e2e8f0;
+                --accent: #0f766e;
+                --accent-soft: rgba(15, 118, 110, 0.12);
+                --code-bg: #0b1220;
+                --code-text: #e2e8f0;
+              }
+              [data-theme="dark"] {
+                --bg: #0b101b;
+                --surface: #111827;
+                --surface-2: #182235;
+                --text: #e5e7eb;
+                --muted: #94a3b8;
+                --border: #243046;
+                --accent: #2dd4bf;
+                --accent-soft: rgba(45, 212, 191, 0.14);
+                --code-bg: #060911;
+                --code-text: #e2e8f0;
+              }
+              * { box-sizing: border-box; }
+              html { scroll-behavior: smooth; }
+              body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--text);
+                font-family: "Vazirmatn", system-ui, sans-serif;
+                line-height: 1.85;
+              }
+              .progress {
+                position: fixed;
+                top: 0;
+                right: 0;
+                height: 3px;
+                width: 0%;
+                background: var(--accent);
+                z-index: 50;
+              }
+              .topbar {
+                position: sticky;
+                top: 0;
+                z-index: 40;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                padding: 12px 20px;
+                background: var(--surface);
+                border-bottom: 1px solid var(--border);
+              }
+              .brand { font-weight: 700; font-size: 1rem; white-space: nowrap; }
+              .badge {
+                font-size: 0.75rem;
+                padding: 2px 8px;
+                border-radius: 999px;
+                background: var(--accent-soft);
+                color: var(--accent);
+              }
+              .search {
+                margin-right: auto;
+                width: min(320px, 45vw);
+                padding: 7px 12px;
+                border-radius: 8px;
+                border: 1px solid var(--border);
+                background: var(--surface-2);
+                color: var(--text);
+                font-family: inherit;
+              }
+              .btn {
+                border: 1px solid var(--border);
+                background: var(--surface-2);
+                color: var(--text);
+                padding: 7px 12px;
+                border-radius: 8px;
+                cursor: pointer;
+                font-family: inherit;
+                font-size: 0.85rem;
+              }
+              .layout {
+                display: grid;
+                grid-template-columns: 290px minmax(0, 1fr);
+                max-width: 1360px;
+                margin: 0 auto;
+                gap: 24px;
+                padding: 24px 20px 64px;
+              }
+              .toc {
+                position: sticky;
+                top: 74px;
+                align-self: start;
+                max-height: calc(100vh - 96px);
+                overflow: auto;
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 14px;
+              }
+              .toc-title { font-weight: 700; font-size: 0.9rem; margin-bottom: 10px; color: var(--muted); }
+              .toc a {
+                display: block;
+                text-decoration: none;
+                color: var(--text);
+                font-size: 0.85rem;
+                padding: 5px 8px;
+                border-radius: 7px;
+                margin-bottom: 2px;
+              }
+              .toc a.h3 { padding-right: 20px; font-size: 0.8rem; color: var(--muted); }
+              .toc a.active, .toc a:hover { background: var(--accent-soft); color: var(--accent); }
+              .content {
+                background: var(--surface);
+                border: 1px solid var(--border);
+                border-radius: 14px;
+                padding: 36px;
+                min-width: 0;
+              }
+              .content h1, .content h2, .content h3 { scroll-margin-top: 84px; }
+              .content h2 { border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-top: 40px; }
+              .content blockquote {
+                margin: 18px 0;
+                padding: 12px 16px;
+                border-right: 4px solid var(--accent);
+                background: var(--surface-2);
+                border-radius: 8px;
+              }
+              .content table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 0.9rem; }
+              .content th, .content td { border: 1px solid var(--border); padding: 9px 12px; text-align: right; }
+              .content th { background: var(--surface-2); }
+              .code-wrap { position: relative; margin: 16px 0; }
+              .code-wrap pre {
+                margin: 0;
+                padding: 16px;
+                border-radius: 10px;
+                background: var(--code-bg);
+                color: var(--code-text);
+                overflow-x: auto;
+                direction: ltr;
+                text-align: left;
+                font-size: 0.86rem;
+              }
+              .copy-btn {
+                position: absolute;
+                top: 8px;
+                left: 8px;
+                padding: 4px 10px;
+                font-size: 0.75rem;
+                border-radius: 6px;
+                border: 1px solid rgba(255,255,255,0.2);
+                background: rgba(15,23,42,0.85);
+                color: #fff;
+                cursor: pointer;
+              }
+              @media (max-width: 960px) {
+                .layout { grid-template-columns: 1fr; }
+                .toc { display: none; }
+                .toc.open {
+                  display: block;
+                  position: fixed;
+                  top: 62px;
+                  right: 12px;
+                  left: 12px;
+                  z-index: 45;
+                  max-height: 70vh;
+                }
+                .content { padding: 20px; }
+              }
             </style>
           </head>
           <body>
-            <article id="app" class="markdown-body">در حال بارگذاری...</article>
+            <div class="progress" id="progress"></div>
+            <header class="topbar">
+              <button class="btn" id="toggleToc" type="button">فهرست</button>
+              <span class="brand">GoBale Docs</span>
+              <span class="badge">v2.1.0</span>
+              <input class="search" id="search" type="search" placeholder="جست‌وجو در راهنما..." />
+              <button class="btn" id="toggleTheme" type="button">تم تیره</button>
+            </header>
+            <div class="layout">
+              <aside class="toc" id="toc">
+                <div class="toc-title">فهرست بخش‌ها</div>
+                <nav id="tocList"></nav>
+              </aside>
+              <main class="content" id="app">در حال بارگذاری...</main>
+            </div>
             <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
             <script>
-              fetch('./GUIDE.md')
-                .then(r => r.text())
-                .then(md => { document.getElementById('app').innerHTML = marked.parse(md); });
+              const slugify = (txt) => txt
+                .trim()
+                .toLowerCase()
+                .replace(/[^\p{L}\p{N}\s-]/gu, "")
+                .replace(/\s+/g, "-");
+
+              const themeBtn = document.getElementById("toggleTheme");
+              const applyTheme = (t) => {
+                document.documentElement.setAttribute("data-theme", t);
+                themeBtn.textContent = t === "dark" ? "تم روشن" : "تم تیره";
+              };
+              themeBtn.addEventListener("click", () => {
+                const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+                applyTheme(next);
+              });
+
+              document.getElementById("toggleToc").addEventListener("click", () => {
+                document.getElementById("toc").classList.toggle("open");
+              });
+
+              window.addEventListener("scroll", () => {
+                const h = document.documentElement.scrollHeight - window.innerHeight;
+                const pct = h > 0 ? (window.scrollY / h) * 100 : 0;
+                document.getElementById("progress").style.width = pct + "%";
+              });
+
+              fetch("./GUIDE.md")
+                .then((r) => r.text())
+                .then((md) => {
+                  const app = document.getElementById("app");
+                  app.innerHTML = marked.parse(md);
+
+                  const headings = [...app.querySelectorAll("h1, h2, h3")];
+                  const idMap = new Map();
+                  const tocList = document.getElementById("tocList");
+
+                  headings.forEach((h) => {
+                    const base = slugify(h.textContent) || "section";
+                    const count = (idMap.get(base) || 0) + 1;
+                    idMap.set(base, count);
+                    const id = count === 1 ? base : `${base}-${count}`;
+                    h.id = id;
+
+                    if (h.tagName === "H2" || h.tagName === "H3") {
+                      const a = document.createElement("a");
+                      a.href = `#${id}`;
+                      a.textContent = h.textContent;
+                      a.className = h.tagName.toLowerCase();
+                      a.addEventListener("click", () => document.getElementById("toc").classList.remove("open"));
+                      tocList.appendChild(a);
+                    }
+                  });
+
+                  // اصلاح لینک‌های داخلی فهرست داخل متن
+                  app.querySelectorAll('a[href^="#"]').forEach((link) => {
+                    const targetSlug = slugify(decodeURIComponent(link.getAttribute("href").slice(1)));
+                    const match = headings.find((h) => h.id === targetSlug || h.id.startsWith(targetSlug));
+                    if (match) link.setAttribute("href", `#${match.id}`);
+                  });
+
+                  // دکمه کپی روی بلوک‌های کد
+                  app.querySelectorAll("pre").forEach((pre) => {
+                    const wrap = document.createElement("div");
+                    wrap.className = "code-wrap";
+                    pre.parentNode.insertBefore(wrap, pre);
+                    wrap.appendChild(pre);
+
+                    const btn = document.createElement("button");
+                    btn.className = "copy-btn";
+                    btn.type = "button";
+                    btn.textContent = "کپی";
+                    btn.addEventListener("click", async () => {
+                      await navigator.clipboard.writeText(pre.innerText);
+                      btn.textContent = "کپی شد";
+                      setTimeout(() => (btn.textContent = "کپی"), 1500);
+                    });
+                    wrap.appendChild(btn);
+                  });
+
+                  // هایلایت بخش فعال در اسکرول
+                  const tocLinks = [...tocList.querySelectorAll("a")];
+                  const observer = new IntersectionObserver((entries) => {
+                    entries.forEach((entry) => {
+                      if (entry.isIntersecting) {
+                        tocLinks.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `#${entry.target.id}`));
+                      }
+                    });
+                  }, { rootMargin: "-15% 0px -75% 0px" });
+                  headings.forEach((h) => observer.observe(h));
+
+                  // جست‌وجوی ساده در بخش‌ها
+                  document.getElementById("search").addEventListener("input", (e) => {
+                    const q = e.target.value.trim().toLowerCase();
+                    tocLinks.forEach((a) => {
+                      a.style.display = !q || a.textContent.toLowerCase().includes(q) ? "" : "none";
+                    });
+                  });
+                });
             </script>
           </body>
           </html>
