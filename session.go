@@ -1,497 +1,440 @@
 package gobale
 
 import (
-	"bytes"
-	"encoding/gob"
+	"context"
+	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
 )
 
-// sessionDTO represents an isolated data transfer object for thread-safe GOB encoding
-type sessionDTO struct {
-	StateValue   string
-	DataMap      map[string]any
-	LastAccessed time.Time
+// SessionKey identifies one user inside one chat
+type SessionKey struct{ Chat, User int64 }
+
+func (k SessionKey) String() string { return fmt.Sprintf("%d:%d", k.Chat, k.User) }
+
+// SessionData is the persisted part of a session
+type SessionData struct {
+	State   string         `json:"state,omitempty"`
+	Data    map[string]any `json:"data,omitempty"`
+	Updated time.Time      `json:"updated"`
 }
 
-// Session represents a single chat state store
-type Session struct {
-	mu           sync.RWMutex
-	StateValue   string
-	DataMap      map[string]any
-	LastAccessed time.Time
-}
-
-// SessionStore outlines basic interface for session operations
-type SessionStore interface {
-	Get(chatID int64) *Session
-	Clear(chatID int64)
-	GetSessionsCount() int
-	Close() error
-}
-
-// Shard manages thread safe concurrency partition segments
-type Shard struct {
-	mu       sync.RWMutex
-	sessions map[int64]*Session
-}
-
-// GOBStore implements sharded session manager writing database GOB formats
-type GOBStore struct {
-	mu         sync.Mutex
-	shards     []*Shard
-	shardCount int64
-	filePath   string
-	stop       chan struct{}
-}
-
-// NewGOBStore instantiates sharded session storage engine with safe stop channels
-func NewGOBStore(filePath string) *GOBStore {
-	count := 32
-	m := &GOBStore{
-		shards:     make([]*Shard, count),
-		shardCount: int64(count),
-		filePath:   filePath,
-		stop:       make(chan struct{}),
-	}
-	for i := 0; i < count; i++ {
-		m.shards[i] = &Shard{
-			sessions: make(map[int64]*Session),
+func (d *SessionData) clone() *SessionData {
+	c := &SessionData{State: d.State, Updated: d.Updated}
+	if d.Data != nil {
+		c.Data = make(map[string]any, len(d.Data))
+		for k, v := range d.Data {
+			c.Data[k] = v
 		}
 	}
-
-	// Start background cleanup and periodic auto-save loops
-	go func() {
-		cleanupTicker := time.NewTicker(1 * time.Hour)
-		// Auto-save sessions periodically
-		saveTicker := time.NewTicker(10 * time.Minute)
-		defer cleanupTicker.Stop()
-		defer saveTicker.Stop()
-
-		for {
-			select {
-			case <-cleanupTicker.C:
-				now := time.Now()
-				for _, s := range m.shards {
-					s.mu.Lock()
-					for id, sess := range s.sessions {
-						sess.mu.RLock()
-						if now.Sub(sess.LastAccessed) > 24*time.Hour {
-							sess.mu.RUnlock()
-							delete(s.sessions, id)
-							continue
-						}
-						sess.mu.RUnlock()
-					}
-					s.mu.Unlock()
-				}
-			case <-saveTicker.C:
-				// Auto-save active sessions periodically to prevent state loss
-				_ = m.Save()
-			case <-m.stop:
-				return
-			}
-		}
-	}()
-	return m
+	return c
 }
 
-// Close terminates GOBStore background cleanup loop and saves active sessions
-func (m *GOBStore) Close() error {
-	close(m.stop)
-	return m.Save()
+// Store persists sessions; implement it to use Redis, SQL and so on
+type Store interface {
+	// Load returns nil, nil when the key has no session
+	Load(ctx context.Context, key SessionKey) (*SessionData, error)
+	Save(ctx context.Context, key SessionKey, d *SessionData) error
+	Delete(ctx context.Context, key SessionKey) error
 }
 
-// getShard calculates the partition index for concurrent isolation
-func (m *GOBStore) getShard(id int64) *Shard {
-	idx := id % m.shardCount
-	if idx < 0 {
-		idx = -idx
-	}
-	return m.shards[idx]
+// MemoryStore keeps sessions in RAM with optional expiry
+type MemoryStore struct {
+	mu   sync.RWMutex
+	m    map[SessionKey]*SessionData
+	ttl  time.Duration
+	stop chan struct{}
+	once sync.Once
 }
 
-// Get returns pointer to targeted user Session
-func (m *GOBStore) Get(id int64) *Session {
-	shard := m.getShard(id)
-	shard.mu.Lock()
-	if s, ok := shard.sessions[id]; ok {
-		s.mu.Lock()
-		s.LastAccessed = time.Now()
-		s.mu.Unlock()
-		shard.mu.Unlock()
-		return s
+// NewMemoryStore creates a store, ttl <= 0 keeps sessions forever
+func NewMemoryStore(ttl time.Duration) *MemoryStore {
+	s := &MemoryStore{m: map[SessionKey]*SessionData{}, ttl: ttl, stop: make(chan struct{})}
+	if ttl > 0 {
+		go s.janitor()
 	}
-	s := &Session{
-		DataMap:      make(map[string]any),
-		LastAccessed: time.Now(),
-	}
-	shard.sessions[id] = s
-	shard.mu.Unlock()
 	return s
 }
 
-// Clear destroys targeted session completely
-func (m *GOBStore) Clear(id int64) {
-	shard := m.getShard(id)
-	shard.mu.Lock()
-	defer shard.mu.Unlock()
-	delete(shard.sessions, id)
+func (s *MemoryStore) janitor() {
+	t := time.NewTicker(max(s.ttl/2, time.Minute))
+	defer t.Stop()
+	for {
+		select {
+		case <-s.stop:
+			return
+		case <-t.C:
+			s.mu.Lock()
+			for k, d := range s.m {
+				if !IsReserved(k.Chat) && time.Since(d.Updated) > s.ttl {
+					delete(s.m, k)
+				}
+			}
+			s.mu.Unlock()
+		}
+	}
 }
 
-// Save dumps active memories safely to database file using deep copied DTOs
-func (m *GOBStore) Save() error {
-	flat := make(map[int64]sessionDTO)
-	for _, s := range m.shards {
-		s.mu.RLock()
-		for k, v := range s.sessions {
-			v.mu.RLock()
-
-			// Deep copy the DataMap under Read Lock to avoid concurrent write modifications
-			cp := make(map[string]any)
-			for dk, dv := range v.DataMap {
-				cp[dk] = dv
-			}
-			state := v.StateValue
-			accessed := v.LastAccessed
-			v.mu.RUnlock()
-
-			// Pack the copied values inside a safe, isolated, and non-concurrent DTO
-			flat[k] = sessionDTO{
-				StateValue:   state,
-				DataMap:      cp,
-				LastAccessed: accessed,
-			}
+// Load implements Store
+func (s *MemoryStore) Load(_ context.Context, key SessionKey) (*SessionData, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if d, ok := s.m[key]; ok {
+		if s.ttl > 0 && !IsReserved(key.Chat) && time.Since(d.Updated) > s.ttl {
+			return nil, nil
 		}
-		s.mu.RUnlock()
+		return d.clone(), nil
 	}
-	var buf bytes.Buffer
-	if err := gob.NewEncoder(&buf).Encode(flat); err != nil {
-		return err
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	tmp := m.filePath + ".tmp"
-	file, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0600)
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(buf.Bytes())
-	_ = file.Sync()
-	_ = file.Close()
-	return os.Rename(tmp, m.filePath)
+	return nil, nil
 }
 
-// Load loads sessions from database file
-func (m *GOBStore) Load() error {
-	file, err := os.Open(m.filePath)
+// Save implements Store
+func (s *MemoryStore) Save(_ context.Context, key SessionKey, d *SessionData) error {
+	c := d.clone()
+	c.Updated = time.Now()
+	s.mu.Lock()
+	s.m[key] = c
+	s.mu.Unlock()
+	return nil
+}
+
+// Delete implements Store
+func (s *MemoryStore) Delete(_ context.Context, key SessionKey) error {
+	s.mu.Lock()
+	delete(s.m, key)
+	s.mu.Unlock()
+	return nil
+}
+
+// Len returns how many sessions are stored
+func (s *MemoryStore) Len() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.m)
+}
+
+// Close stops the janitor
+func (s *MemoryStore) Close() error {
+	s.once.Do(func() { close(s.stop) })
+	return nil
+}
+
+// FileStore is a MemoryStore snapshotted to a JSON file
+type FileStore struct {
+	*MemoryStore
+	path    string
+	dirty   bool
+	fmu     sync.Mutex
+	flushMu sync.Mutex
+	done    chan struct{}
+	wg      sync.WaitGroup
+	once    sync.Once
+}
+
+// NewFileStore loads path (if present) and flushes changes every few seconds
+func NewFileStore(path string, ttl time.Duration) (*FileStore, error) {
+	fs := &FileStore{MemoryStore: NewMemoryStore(ttl), path: path, done: make(chan struct{})}
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		var m map[string]*SessionData
+		if err := json.Unmarshal(raw, &m); err != nil {
+			_ = fs.MemoryStore.Close()
+			return nil, fmt.Errorf("gobale: corrupt session file: %w", err)
+		}
+		for k, d := range m {
+			var key SessionKey
+			if _, err := fmt.Sscanf(k, "%d:%d", &key.Chat, &key.User); err == nil && d != nil {
+				fs.m[key] = d
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		_ = fs.MemoryStore.Close()
+		return nil, err
+	}
+	fs.wg.Add(1)
+	go fs.loop()
+	return fs, nil
+}
+
+// Save implements Store and marks the snapshot dirty
+func (f *FileStore) Save(ctx context.Context, key SessionKey, d *SessionData) error {
+	_ = f.MemoryStore.Save(ctx, key, d)
+	f.fmu.Lock()
+	f.dirty = true
+	f.fmu.Unlock()
+	return nil
+}
+
+// Delete implements Store and marks the snapshot dirty
+func (f *FileStore) Delete(ctx context.Context, key SessionKey) error {
+	_ = f.MemoryStore.Delete(ctx, key)
+	f.fmu.Lock()
+	f.dirty = true
+	f.fmu.Unlock()
+	return nil
+}
+
+func (f *FileStore) loop() {
+	defer f.wg.Done()
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-f.done:
+			return
+		case <-t.C:
+			_ = f.Flush()
+		}
+	}
+}
+
+// Flush writes the snapshot atomically when something changed
+func (f *FileStore) Flush() error {
+	f.flushMu.Lock()
+	defer f.flushMu.Unlock()
+	f.fmu.Lock()
+	if !f.dirty {
+		f.fmu.Unlock()
+		return nil
+	}
+	f.dirty = false
+	f.fmu.Unlock()
+
+	markDirty := func() {
+		f.fmu.Lock()
+		f.dirty = true
+		f.fmu.Unlock()
+	}
+
+	f.mu.RLock()
+	m := make(map[string]*SessionData, len(f.m))
+	for k, d := range f.m {
+		m[k.String()] = d
+	}
+	raw, err := json.Marshal(m)
+	f.mu.RUnlock()
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
+		markDirty()
 		return err
 	}
-	defer file.Close()
-	var flat map[int64]sessionDTO
-	if err := gob.NewDecoder(file).Decode(&flat); err != nil {
+	if err := os.MkdirAll(filepath.Dir(f.path), 0o755); err != nil {
+		markDirty()
 		return err
 	}
-	for k, v := range flat {
-		shard := m.getShard(k)
-		shard.mu.Lock()
-		shard.sessions[k] = &Session{
-			StateValue:   v.StateValue,
-			DataMap:      v.DataMap,
-			LastAccessed: v.LastAccessed,
-		}
-		shard.mu.Unlock()
+	tmp := f.path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		markDirty()
+		return err
+	}
+	if err := os.Rename(tmp, f.path); err != nil {
+		_ = os.Remove(tmp)
+		markDirty()
+		return err
 	}
 	return nil
 }
 
-// GetSessionsCount returns active records
-func (m *GOBStore) GetSessionsCount() int {
-	count := 0
-	for _, s := range m.shards {
-		s.mu.RLock()
-		count += len(s.sessions)
-		s.mu.RUnlock()
+// Close flushes and stops background work
+func (f *FileStore) Close() error {
+	f.once.Do(func() { close(f.done) })
+	f.wg.Wait()
+	_ = f.MemoryStore.Close()
+	return f.Flush()
+}
+
+// Session is the lazily loaded, auto-saved session of the current user in the current chat
+type Session struct {
+	c      *Ctx
+	key    SessionKey
+	d      *SessionData
+	loaded bool
+	dirty  bool
+}
+
+func (s *Session) load() {
+	if s.loaded {
+		return
 	}
-	return count
-}
-
-// State opens fluent FSM state editing chain
-func (s *Session) State(val ...string) *StateChain {
-	return s.chainState(val...)
-}
-
-// chainState is helper constructor
-func (s *Session) chainState(val ...string) *StateChain {
-	return &StateChain{
-		sess: s,
-		val:  val,
+	s.loaded = true
+	d, err := s.c.Bot.store.Load(s.c.ctx, s.key)
+	if err != nil {
+		s.c.Bot.log.Error("session load failed", "key", s.key.String(), "err", err)
 	}
-}
-
-// StateChain handles fluent configurations of session state
-type StateChain struct {
-	sess *Session
-	val  []string
-}
-
-// Go executes the state transaction
-func (sc *StateChain) Go() (string, error) {
-	sc.sess.mu.Lock()
-	defer sc.sess.mu.Unlock()
-	if len(sc.val) > 0 {
-		sc.sess.StateValue = sc.val[0]
-		sc.sess.LastAccessed = time.Now()
-		return sc.val[0], nil
+	if d == nil {
+		d = &SessionData{}
 	}
-	return sc.sess.StateValue, nil
-}
-
-// Data manages user key-value maps inside sessions fluidly
-func (s *Session) Data(key string, val ...any) *DataChain {
-	return &DataChain{
-		sess: s,
-		key:  key,
-		val:  val,
+	if d.Data == nil {
+		d.Data = map[string]any{}
 	}
+	s.d = d
 }
 
-// DataChain configures fluent structures for key-value datasets
-type DataChain struct {
-	sess *Session
-	key  string
-	val  []any
+// State returns the FSM state name
+func (s *Session) State() string {
+	s.load()
+	return s.d.State
 }
 
-// Go executes the session database transactional fetch or insert
-func (dc *DataChain) Go() (any, error) {
-	dc.sess.mu.Lock()
-	defer dc.sess.mu.Unlock()
-	if len(dc.val) > 0 {
-		if dc.sess.DataMap == nil {
-			dc.sess.DataMap = make(map[string]any)
+// SetState moves the FSM to a new state, "" clears it
+func (s *Session) SetState(state string) *Session {
+	s.load()
+	s.d.State = state
+	s.dirty = true
+	return s
+}
+
+// Set stores a value
+func (s *Session) Set(key string, val any) *Session {
+	s.load()
+	s.d.Data[key] = val
+	s.dirty = true
+	return s
+}
+
+// Get returns a stored value
+func (s *Session) Get(key string) (any, bool) {
+	s.load()
+	v, ok := s.d.Data[key]
+	return v, ok
+}
+
+// Has reports whether key exists
+func (s *Session) Has(key string) bool {
+	_, ok := s.Get(key)
+	return ok
+}
+
+// Del removes a value
+func (s *Session) Del(key string) *Session {
+	s.load()
+	delete(s.d.Data, key)
+	s.dirty = true
+	return s
+}
+
+// Clear wipes state and data
+func (s *Session) Clear() *Session {
+	s.load()
+	s.d = &SessionData{Data: map[string]any{}}
+	s.dirty = true
+	return s
+}
+
+// String reads a string with an optional default
+func (s *Session) String(key string, def ...string) string {
+	if v, ok := s.Get(key); ok {
+		if str, ok := v.(string); ok {
+			return str
 		}
-		dc.sess.DataMap[dc.key] = dc.val[0]
-		dc.sess.LastAccessed = time.Now()
-		return dc.val[0], nil
+		return fmt.Sprint(v)
 	}
-	if dc.sess.DataMap == nil {
-		return nil, nil
+	if len(def) > 0 {
+		return def[0]
 	}
-	v, ok := dc.sess.DataMap[dc.key]
-	if !ok {
-		return nil, nil
-	}
-	return v, nil
+	return ""
 }
 
-// String retrieves a string value from session safely with an optional fallback default
-func (s *Session) String(key string, defaultVal ...string) string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	fallback := ""
-	if len(defaultVal) > 0 {
-		fallback = defaultVal[0]
-	}
-
-	if s.DataMap == nil {
-		return fallback
-	}
-	val, ok := s.DataMap[key]
-	if !ok {
-		return fallback
-	}
-
-	str, ok := val.(string)
-	if !ok {
-		return fallback
-	}
-	return str
-}
-
-// Int retrieves an integer value supporting safe type-coercion and optional default fallback
-func (s *Session) Int(key string, defaultVal ...int) int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	fallback := 0
-	if len(defaultVal) > 0 {
-		fallback = defaultVal[0]
-	}
-
-	if s.DataMap == nil {
-		return fallback
-	}
-	val, ok := s.DataMap[key]
-	if !ok {
-		return fallback
-	}
-
-	switch v := val.(type) {
-	case int:
-		return v
-	case int64:
-		return int(v)
-	case int32:
-		return int(v)
-	case float64:
-		return int(v)
-	case float32:
-		return int(v)
-	case string:
-		if parsed, err := strconv.Atoi(v); err == nil {
-			return parsed
+// Int64 reads a number tolerant of JSON round trips
+func (s *Session) Int64(key string, def ...int64) int64 {
+	if v, ok := s.Get(key); ok {
+		if n, ok := toInt64(v); ok {
+			return n
 		}
 	}
-	return fallback
+	if len(def) > 0 {
+		return def[0]
+	}
+	return 0
 }
 
-// Int64 retrieves an int64 value supporting safe type-coercion and optional default fallback
-func (s *Session) Int64(key string, defaultVal ...int64) int64 {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	var fallback int64
-	if len(defaultVal) > 0 {
-		fallback = defaultVal[0]
+// Int reads an int
+func (s *Session) Int(key string, def ...int) int {
+	if len(def) > 0 {
+		return int(s.Int64(key, int64(def[0])))
 	}
+	return int(s.Int64(key))
+}
 
-	if s.DataMap == nil {
-		return fallback
-	}
-	val, ok := s.DataMap[key]
-	if !ok {
-		return fallback
-	}
-
-	switch v := val.(type) {
-	case int64:
-		return v
-	case int:
-		return int64(v)
-	case int32:
-		return int64(v)
-	case float64:
-		return int64(v)
-	case string:
-		if parsed, err := strconv.ParseInt(v, 10, 64); err == nil {
-			return parsed
+// Bool reads a bool
+func (s *Session) Bool(key string, def ...bool) bool {
+	if v, ok := s.Get(key); ok {
+		if b, ok := v.(bool); ok {
+			return b
 		}
 	}
-	return fallback
+	if len(def) > 0 {
+		return def[0]
+	}
+	return false
 }
 
-// Bool retrieves a boolean value supporting safe type-coercion and optional default fallback
-func (s *Session) Bool(key string, defaultVal ...bool) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	fallback := false
-	if len(defaultVal) > 0 {
-		fallback = defaultVal[0]
-	}
-
-	if s.DataMap == nil {
-		return fallback
-	}
-	val, ok := s.DataMap[key]
-	if !ok {
-		return fallback
-	}
-
-	switch v := val.(type) {
-	case bool:
-		return v
-	case string:
-		if parsed, err := strconv.ParseBool(v); err == nil {
-			return parsed
-		}
-	case int:
-		return v != 0
-	case int64:
-		return v != 0
-	}
-	return fallback
-}
-
-// Float64 retrieves a float64 value supporting safe type-coercion and optional default fallback
-func (s *Session) Float64(key string, defaultVal ...float64) float64 {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	var fallback float64
-	if len(defaultVal) > 0 {
-		fallback = defaultVal[0]
-	}
-
-	if s.DataMap == nil {
-		return fallback
-	}
-	val, ok := s.DataMap[key]
-	if !ok {
-		return fallback
-	}
-
-	switch v := val.(type) {
-	case float64:
-		return v
-	case float32:
-		return float64(v)
-	case int:
-		return float64(v)
-	case int64:
-		return float64(v)
-	case string:
-		if parsed, err := strconv.ParseFloat(v, 64); err == nil {
-			return parsed
+// Float64 reads a float
+func (s *Session) Float64(key string, def ...float64) float64 {
+	if v, ok := s.Get(key); ok {
+		switch n := v.(type) {
+		case float64:
+			return n
+		case float32:
+			return float64(n)
+		case int:
+			return float64(n)
+		case int64:
+			return float64(n)
 		}
 	}
-	return fallback
+	if len(def) > 0 {
+		return def[0]
+	}
+	return 0
 }
 
-func init() {
-	// Register sessionDTO and slices globally inside GOB engine on startup
-	gob.Register(sessionDTO{})
-	gob.Register([]string{})
-	gob.Register([]int64{})
-}
-
+// SessionGet reads a typed value
 func SessionGet[T any](s *Session, key string) (T, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	var zero T
-	v, ok := s.DataMap[key]
+	v, ok := s.Get(key)
 	if !ok {
+		var zero T
 		return zero, false
 	}
-	typed, ok := v.(T)
-	return typed, ok
+	t, ok := v.(T)
+	return t, ok
 }
 
-func SessionSet[T any](s *Session, key string, val T) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.DataMap == nil {
-		s.DataMap = make(map[string]any)
+func (s *Session) flush() {
+	if !s.loaded || !s.dirty {
+		return
 	}
-	s.DataMap[key] = val
-	s.LastAccessed = time.Now()
+	s.dirty = false
+	var err error
+	if s.d.State == "" && len(s.d.Data) == 0 {
+		err = s.c.Bot.store.Delete(s.c.ctx, s.key)
+	} else {
+		err = s.c.Bot.store.Save(s.c.ctx, s.key, s.d)
+	}
+	if err != nil {
+		s.c.Bot.log.Error("session save failed", "key", s.key.String(), "err", err)
+	}
 }
 
-// Set saves a value inside the session data map directly (without chaining Go)
-func (s *Session) Set(key string, val any) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.DataMap == nil {
-		s.DataMap = make(map[string]any)
+func toInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int32:
+		return int64(n), true
+	case int64:
+		return n, true
+	case float64:
+		return int64(n), true
+	case json.Number:
+		i, err := n.Int64()
+		return i, err == nil
+	case string:
+		i, err := strconv.ParseInt(ToEnDigits(n), 10, 64)
+		return i, err == nil
 	}
-	s.DataMap[key] = val
-	s.LastAccessed = time.Now()
+	return 0, false
 }

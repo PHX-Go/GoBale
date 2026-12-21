@@ -2,311 +2,351 @@ package gobale
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
 )
 
-// NewKeyboardButton creates a simple reply button
-func NewKeyboardButton(text string) KeyboardButton {
-	return KeyboardButton{Text: text}
+// Button styles supported by Bale
+const (
+	StylePrimary = "primary"
+	StyleSuccess = "success"
+	StyleDanger  = "danger"
+)
+
+// WebAppInfo points to a mini app
+type WebAppInfo struct {
+	URL string `json:"url"`
 }
 
-// NewContactButton creates a reply button requesting contact
-func NewContactButton(text string) KeyboardButton {
-	return KeyboardButton{Text: text, RequestContact: true}
+// CopyTextButton copies text when pressed
+type CopyTextButton struct {
+	Text string `json:"text"`
 }
 
-// NewLocationButton creates a reply button requesting location
-func NewLocationButton(text string) KeyboardButton {
-	return KeyboardButton{Text: text, RequestLocation: true}
+// InlineKeyboardButton is a button under a message
+type InlineKeyboardButton struct {
+	Text         string          `json:"text"`
+	URL          string          `json:"url,omitempty"`
+	CallbackData string          `json:"callback_data,omitempty"`
+	WebApp       *WebAppInfo     `json:"web_app,omitempty"`
+	CopyText     *CopyTextButton `json:"copy_text,omitempty"`
+	Style        string          `json:"style,omitempty"`
+	Disabled     *struct{}       `json:"disabled,omitempty"`
+
+	err error // set by builders that failed to encode, reported when the message is sent
 }
 
-// NewReplyKeyboardMarkup creates a ReplyKeyboardMarkup
-func NewReplyKeyboardMarkup(rows ...[]KeyboardButton) *ReplyKeyboardMarkup {
-	return &ReplyKeyboardMarkup{
-		Keyboard:       rows,
-		ResizeKeyboard: true,
-	}
+// InlineKeyboardMarkup is a keyboard attached to a message
+type InlineKeyboardMarkup struct {
+	InlineKeyboard [][]InlineKeyboardButton `json:"inline_keyboard"`
 }
 
-// NewInlineKeyboardButtonURL creates an inline url button
-func NewInlineKeyboardButtonURL(text, url string) InlineKeyboardButton {
-	return InlineKeyboardButton{Text: text, URL: url}
+// KeyboardButton is a reply keyboard button
+type KeyboardButton struct {
+	Text            string      `json:"text"`
+	RequestContact  bool        `json:"request_contact,omitempty"`
+	RequestLocation bool        `json:"request_location,omitempty"`
+	WebApp          *WebAppInfo `json:"web_app,omitempty"`
+	Style           string      `json:"style,omitempty"`
 }
 
-// NewInlineKeyboardButtonData creates an inline callback button
-func NewInlineKeyboardButtonData(text, callbackData string) InlineKeyboardButton {
-	return InlineKeyboardButton{Text: text, CallbackData: callbackData}
+// ReplyKeyboardMarkup is a custom keyboard replacing the system keyboard
+type ReplyKeyboardMarkup struct {
+	Keyboard [][]KeyboardButton `json:"keyboard"`
 }
 
-// NewInlineKeyboardMarkup creates an InlineKeyboardMarkup
-func NewInlineKeyboardMarkup(rows ...[]InlineKeyboardButton) *InlineKeyboardMarkup {
-	return &InlineKeyboardMarkup{
-		InlineKeyboard: rows,
-	}
+// ReplyKeyboardRemove removes the custom keyboard
+type ReplyKeyboardRemove struct {
+	RemoveKeyboard bool `json:"remove_keyboard"`
 }
 
-// NewWebAppButton creates a WebApp reply button
-func NewWebAppButton(text string, url string) KeyboardButton {
-	return KeyboardButton{
-		Text:   text,
-		WebApp: &WebAppInfo{URL: url},
-	}
-}
+// NewReplyKeyboardRemove builds a keyboard removal markup
+func NewReplyKeyboardRemove() *ReplyKeyboardRemove { return &ReplyKeyboardRemove{RemoveKeyboard: true} }
 
-// NewInlineKeyboardButtonWebApp creates an inline WebApp button
-func NewInlineKeyboardButtonWebApp(text, url string) InlineKeyboardButton {
-	return InlineKeyboardButton{
-		Text:   text,
-		WebApp: &WebAppInfo{URL: url},
-	}
-}
+// InlineButtonBuilder builds one inline button fluently
+type InlineButtonBuilder struct{ btn InlineKeyboardButton }
 
-// NewInlineKeyboardButtonCopy creates an inline copy button
-func NewInlineKeyboardButtonCopy(text, textToCopy string) InlineKeyboardButton {
-	return InlineKeyboardButton{
-		Text:     text,
-		CopyText: &CopyTextButton{Text: textToCopy},
-	}
-}
-
-// NewReplyKeyboardRemove creates a reply keyboard remover
-func NewReplyKeyboardRemove() *ReplyKeyboardRemove {
-	return &ReplyKeyboardRemove{
-		RemoveKeyboard: true,
-	}
-}
-
-// InlineButtonBuilder handles fluent inline button generation
-type InlineButtonBuilder struct {
-	btn InlineKeyboardButton
-}
-
-// Btn initiates a fluent inline button builder
+// Btn starts an inline button with its label
 func Btn(text string) *InlineButtonBuilder {
-	return &InlineButtonBuilder{
-		btn: InlineKeyboardButton{
-			Text:         text,
-			CallbackData: text,
-		},
-	}
+	return &InlineButtonBuilder{btn: InlineKeyboardButton{Text: text}}
 }
 
-// Callback registers callback data for the inline button
-func (b *InlineButtonBuilder) Callback(data string) *InlineButtonBuilder {
+// Data sets the callback data (max 64 bytes)
+func (b *InlineButtonBuilder) Data(data string) *InlineButtonBuilder {
 	b.btn.CallbackData = data
 	return b
 }
 
-// URL registers redirection URL for the inline button
+// Callback is an alias of Data
+func (b *InlineButtonBuilder) Callback(data string) *InlineButtonBuilder { return b.Data(data) }
+
+// URL makes the button open a link
 func (b *InlineButtonBuilder) URL(link string) *InlineButtonBuilder {
 	b.btn.URL = link
-	b.btn.CallbackData = ""
 	return b
 }
 
-// Copy registers copy text parameters for the inline button
-func (b *InlineButtonBuilder) Copy(textToCopy string) *InlineButtonBuilder {
-	b.btn.CopyText = &CopyTextButton{Text: textToCopy}
-	b.btn.CallbackData = ""
+// Copy makes the button copy the given text
+func (b *InlineButtonBuilder) Copy(text string) *InlineButtonBuilder {
+	b.btn.CopyText = &CopyTextButton{Text: text}
 	return b
 }
 
-// WebApp registers WebApp URL parameters for the inline button
-func (b *InlineButtonBuilder) WebApp(url string) *InlineButtonBuilder {
-	b.btn.WebApp = &WebAppInfo{URL: url}
-	b.btn.CallbackData = ""
+// WebApp makes the button open a mini app
+func (b *InlineButtonBuilder) WebApp(link string) *InlineButtonBuilder {
+	b.btn.WebApp = &WebAppInfo{URL: link}
 	return b
 }
 
-// Build returns the finalized InlineKeyboardButton
-func (b *InlineButtonBuilder) Build() InlineKeyboardButton {
-	return b.btn
+// Style sets the button color style
+func (b *InlineButtonBuilder) Style(s string) *InlineButtonBuilder {
+	b.btn.Style = s
+	return b
 }
 
-// ReplyButtonBuilder handles fluent reply button generation
-type ReplyButtonBuilder struct {
-	btn KeyboardButton
+// Primary paints the button with the main Bale color
+func (b *InlineButtonBuilder) Primary() *InlineButtonBuilder { return b.Style(StylePrimary) }
+
+// Success paints the button green
+func (b *InlineButtonBuilder) Success() *InlineButtonBuilder { return b.Style(StyleSuccess) }
+
+// Danger paints the button red
+func (b *InlineButtonBuilder) Danger() *InlineButtonBuilder { return b.Style(StyleDanger) }
+
+// Disabled renders the button greyed out and inert
+func (b *InlineButtonBuilder) Disabled() *InlineButtonBuilder {
+	b.btn.Disabled = &struct{}{}
+	return b
 }
 
-// ReplyBtn initiates a fluent reply button builder
+// Build returns the finished button
+func (b *InlineButtonBuilder) Build() InlineKeyboardButton { return b.btn }
+
+// ReplyButtonBuilder builds one reply keyboard button
+type ReplyButtonBuilder struct{ btn KeyboardButton }
+
+// ReplyBtn starts a reply keyboard button
 func ReplyBtn(text string) *ReplyButtonBuilder {
-	return &ReplyButtonBuilder{
-		btn: KeyboardButton{Text: text},
-	}
+	return &ReplyButtonBuilder{btn: KeyboardButton{Text: text}}
 }
 
-// Contact configures the button to request user phone directory
+// Contact makes the button share the user phone number
 func (b *ReplyButtonBuilder) Contact() *ReplyButtonBuilder {
 	b.btn.RequestContact = true
 	return b
 }
 
-// Location configures the button to request user geo-coordinates
+// Location makes the button share a location
 func (b *ReplyButtonBuilder) Location() *ReplyButtonBuilder {
 	b.btn.RequestLocation = true
 	return b
 }
 
-// Build returns the finalized KeyboardButton
-func (b *ReplyButtonBuilder) Build() KeyboardButton {
-	return b.btn
+// WebApp makes the button open a mini app
+func (b *ReplyButtonBuilder) WebApp(link string) *ReplyButtonBuilder {
+	b.btn.WebApp = &WebAppInfo{URL: link}
+	return b
 }
 
-// InlineMarkupBuilder handles fluent inline keyboard generation
-type InlineMarkupBuilder struct {
-	markup *InlineKeyboardMarkup
+// Style sets the button color style
+func (b *ReplyButtonBuilder) Style(s string) *ReplyButtonBuilder {
+	b.btn.Style = s
+	return b
 }
 
-// InlineMarkup initiates a fluent inline keyboard builder
-func InlineMarkup() *InlineMarkupBuilder {
-	return &InlineMarkupBuilder{
-		markup: &InlineKeyboardMarkup{
-			InlineKeyboard: make([][]InlineKeyboardButton, 0),
-		},
-	}
-}
+// Build returns the finished button
+func (b *ReplyButtonBuilder) Build() KeyboardButton { return b.btn }
 
-// Row appends a single row of buttons containing mixed elements
+// InlineMarkupBuilder assembles an inline keyboard row by row
+type InlineMarkupBuilder struct{ m InlineKeyboardMarkup }
+
+// InlineMarkup starts an inline keyboard
+func InlineMarkup() *InlineMarkupBuilder { return &InlineMarkupBuilder{} }
+
+// Row appends a row; accepts strings (label,data pairs), *InlineButtonBuilder and InlineKeyboardButton
 func (b *InlineMarkupBuilder) Row(buttons ...any) *InlineMarkupBuilder {
-	var row []InlineKeyboardButton
-	for _, item := range buttons {
-		switch val := item.(type) {
-		case string:
-			row = append(row, NewInlineKeyboardButtonData(val, val))
-		case *InlineButtonBuilder:
-			row = append(row, val.btn)
-		case InlineKeyboardButton:
-			row = append(row, val)
-		}
+	if row := toInlineRow(buttons); len(row) > 0 {
+		b.m.InlineKeyboard = append(b.m.InlineKeyboard, row)
 	}
-	b.markup.InlineKeyboard = append(b.markup.InlineKeyboard, row)
 	return b
 }
 
-// Build returns the finalized InlineKeyboardMarkup
+// Grid splits label,data pairs into rows of cols buttons
+func (b *InlineMarkupBuilder) Grid(cols int, pairs ...any) *InlineMarkupBuilder {
+	for _, row := range chunkInline(toInlineRow(pairs), cols) {
+		b.m.InlineKeyboard = append(b.m.InlineKeyboard, row)
+	}
+	return b
+}
+
+// Build returns the keyboard
 func (b *InlineMarkupBuilder) Build() *InlineKeyboardMarkup {
-	return b.markup
+	m := b.m
+	return &m
 }
 
-// ReplyMarkupBuilder handles fluent reply keyboard generation
-type ReplyMarkupBuilder struct {
-	markup *ReplyKeyboardMarkup
-}
+// ReplyMarkupBuilder assembles a reply keyboard
+type ReplyMarkupBuilder struct{ m ReplyKeyboardMarkup }
 
-// ReplyMarkup initiates a fluent reply keyboard builder
-func ReplyMarkup() *ReplyMarkupBuilder {
-	return &ReplyMarkupBuilder{
-		markup: &ReplyKeyboardMarkup{
-			Keyboard:       make([][]KeyboardButton, 0),
-			ResizeKeyboard: true,
-		},
-	}
-}
+// ReplyMarkup starts a reply keyboard
+func ReplyMarkup() *ReplyMarkupBuilder { return &ReplyMarkupBuilder{} }
 
-// Row appends a single row of buttons containing mixed elements
+// Row appends a row of plain strings, *ReplyButtonBuilder or KeyboardButton
 func (b *ReplyMarkupBuilder) Row(buttons ...any) *ReplyMarkupBuilder {
-	var row []KeyboardButton
-	for _, item := range buttons {
-		switch val := item.(type) {
-		case string:
-			row = append(row, NewKeyboardButton(val))
-		case *ReplyButtonBuilder:
-			row = append(row, val.btn)
-		case KeyboardButton:
-			row = append(row, val)
-		}
+	if row := toReplyRow(buttons); len(row) > 0 {
+		b.m.Keyboard = append(b.m.Keyboard, row)
 	}
-	b.markup.Keyboard = append(b.markup.Keyboard, row)
 	return b
 }
 
-// OneTime configures if reply keyboard hides after use
-func (b *ReplyMarkupBuilder) OneTime(val bool) *ReplyMarkupBuilder {
-	b.markup.OneTimeKeyboard = val
+// Grid splits labels into rows of cols buttons
+func (b *ReplyMarkupBuilder) Grid(cols int, labels ...any) *ReplyMarkupBuilder {
+	row := toReplyRow(labels)
+	for len(row) > 0 {
+		n := min(cols, len(row))
+		b.m.Keyboard = append(b.m.Keyboard, row[:n])
+		row = row[n:]
+	}
 	return b
 }
 
-// Build returns the finalized ReplyKeyboardMarkup
+// Build returns the keyboard
 func (b *ReplyMarkupBuilder) Build() *ReplyKeyboardMarkup {
-	return b.markup
+	m := b.m
+	return &m
 }
 
-// NewReplyKeyboardMarkupFromSlice converts a 1D string array to reply keyboard matrix
-func NewReplyKeyboardMarkupFromSlice(items []string, cols int) *ReplyKeyboardMarkup {
-	if cols <= 0 {
+// CB joins parts into a callback data string such as "buy:42"
+func CB(parts ...any) string {
+	ss := make([]string, len(parts))
+	for i, p := range parts {
+		ss[i] = fmt.Sprint(p)
+	}
+	return strings.Join(ss, ":")
+}
+
+// toInlineRow converts loosely typed button values into one row
+func toInlineRow(items []any) []InlineKeyboardButton {
+	var row []InlineKeyboardButton
+	for i := 0; i < len(items); i++ {
+		switch t := items[i].(type) {
+		case string:
+			if i+1 < len(items) {
+				if data, ok := items[i+1].(string); ok {
+					row = append(row, InlineKeyboardButton{Text: t, CallbackData: data})
+					i++
+					continue
+				}
+			}
+			row = append(row, InlineKeyboardButton{Text: t, CallbackData: t})
+		case *InlineButtonBuilder:
+			if t != nil {
+				row = append(row, t.btn)
+			}
+		case InlineKeyboardButton:
+			row = append(row, t)
+		}
+	}
+	return row
+}
+
+func chunkInline(row []InlineKeyboardButton, cols int) [][]InlineKeyboardButton {
+	if cols < 1 {
 		cols = 1
 	}
-	var rows [][]KeyboardButton
-	var currentRow []KeyboardButton
-	for _, item := range items {
-		currentRow = append(currentRow, NewKeyboardButton(item))
-		if len(currentRow) == cols {
-			rows = append(rows, currentRow)
-			currentRow = []KeyboardButton{}
+	var out [][]InlineKeyboardButton
+	for len(row) > 0 {
+		n := min(cols, len(row))
+		out = append(out, row[:n])
+		row = row[n:]
+	}
+	return out
+}
+
+func toReplyRow(items []any) []KeyboardButton {
+	var row []KeyboardButton
+	for _, it := range items {
+		switch t := it.(type) {
+		case string:
+			row = append(row, KeyboardButton{Text: t})
+		case *ReplyButtonBuilder:
+			if t != nil {
+				row = append(row, t.btn)
+			}
+		case KeyboardButton:
+			row = append(row, t)
 		}
 	}
-	if len(currentRow) > 0 {
-		rows = append(rows, currentRow)
-	}
-	return &ReplyKeyboardMarkup{
-		Keyboard:       rows,
-		ResizeKeyboard: true,
-	}
+	return row
 }
 
-// NewInlineKeyboardMarkupFromSlice converts a 1D string array to inline keyboard matrix with prefixes
-func NewInlineKeyboardMarkupFromSlice(items []string, cols int, callbackPrefix string) *InlineKeyboardMarkup {
-	if cols <= 0 {
-		cols = 1
-	}
-	var rows [][]InlineKeyboardButton
-	var currentRow []InlineKeyboardButton
-	for _, item := range items {
-		var callbackData string
-		if callbackPrefix != "" {
-			callbackData = fmt.Sprintf("%s:%s", callbackPrefix, item)
-		} else {
-			callbackData = item
+// validateMarkup checks Bale constraints on keyboards before sending
+func validateMarkup(m any) error {
+	switch t := m.(type) {
+	case *InlineKeyboardMarkup:
+		if t != nil {
+			return validateInline(t)
 		}
-		currentRow = append(currentRow, NewInlineKeyboardButtonData(item, callbackData))
-		if len(currentRow) == cols {
-			rows = append(rows, currentRow)
-			currentRow = []InlineKeyboardButton{}
+	case InlineKeyboardMarkup:
+		return validateInline(&t)
+	case *ReplyKeyboardMarkup:
+		if t != nil {
+			return validateReply(t)
 		}
 	}
-	if len(currentRow) > 0 {
-		rows = append(rows, currentRow)
-	}
-	return &InlineKeyboardMarkup{
-		InlineKeyboard: rows,
-	}
+	return nil
 }
 
-// BtnMap generates sequential inline buttons using format patterns dynamically
-func BtnMap(textFormat, callbackFormat string, start, end int) []InlineKeyboardButton {
-	var buttons []InlineKeyboardButton
-	for i := start; i <= end; i++ {
-		t := fmt.Sprintf(textFormat, i)
-		d := fmt.Sprintf(callbackFormat, i)
-		buttons = append(buttons, Btn(t).Callback(d).Build())
+func validateInline(kb *InlineKeyboardMarkup) error {
+	for ri, row := range kb.InlineKeyboard {
+		for bi, b := range row {
+			where := fmt.Sprintf("row %d button %d %q", ri+1, bi+1, b.Text)
+			if b.err != nil {
+				return fmt.Errorf("%w: %s: %w", ErrInvalidButton, where, b.err)
+			}
+			if strings.TrimSpace(b.Text) == "" {
+				return fmt.Errorf("%w: %s has no label", ErrInvalidButton, where)
+			}
+			if len(b.CallbackData) > 64 {
+				return fmt.Errorf("%w: %s data is %d bytes: %q", ErrCallbackDataTooLong, where, len(b.CallbackData), b.CallbackData)
+			}
+			actions := 0
+			for _, has := range []bool{b.CallbackData != "", b.URL != "", b.WebApp != nil, b.CopyText != nil} {
+				if has {
+					actions++
+				}
+			}
+			switch {
+			case actions > 1:
+				return fmt.Errorf("%w: %s has several actions, use exactly one of Data/URL/WebApp/Copy", ErrInvalidButton, where)
+			case actions == 0 && b.Disabled == nil:
+				return fmt.Errorf("%w: %s has no action (Data/URL/WebApp/Copy) and is not Disabled()", ErrInvalidButton, where)
+			}
+			if b.WebApp != nil {
+				if u, err := url.Parse(b.WebApp.URL); err != nil || u.Scheme != "https" {
+					return fmt.Errorf("%w: %s web_app url must be https: %q", ErrInvalidButton, where, b.WebApp.URL)
+				}
+			}
+			if b.CopyText != nil && (len(b.CopyText.Text) == 0 || len([]rune(b.CopyText.Text)) > 256) {
+				return fmt.Errorf("%w: %s copy_text must be 1-256 characters", ErrInvalidButton, where)
+			}
+		}
 	}
-	return buttons
+	return nil
 }
 
-// BtnList maps matching arrays of labels and callbacks into inline buttons
-func BtnList(texts, callbacks []string) []InlineKeyboardButton {
-	var buttons []InlineKeyboardButton
-	limit := len(texts)
-	if len(callbacks) < limit {
-		limit = len(callbacks)
+func validateReply(kb *ReplyKeyboardMarkup) error {
+	for ri, row := range kb.Keyboard {
+		for bi, b := range row {
+			if strings.TrimSpace(b.Text) == "" {
+				return fmt.Errorf("%w: reply menu row %d button %d has no label", ErrInvalidButton, ri+1, bi+1)
+			}
+			if b.WebApp != nil {
+				if u, err := url.Parse(b.WebApp.URL); err != nil || u.Scheme != "https" {
+					return fmt.Errorf("%w: reply menu button %q web_app url must be https", ErrInvalidButton, b.Text)
+				}
+			}
+		}
 	}
-	for i := 0; i < limit; i++ {
-		buttons = append(buttons, Btn(texts[i]).Callback(callbacks[i]).Build())
-	}
-	return buttons
-}
-
-// WebApp registers WebApp URL parameters for the reply keyboard button fluidly
-func (b *ReplyButtonBuilder) WebApp(url string) *ReplyButtonBuilder {
-	b.btn.WebApp = &WebAppInfo{URL: url}
-	return b
+	return nil
 }

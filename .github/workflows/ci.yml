@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test with race detector
+        run: go test -race -count=1 ./...
+
+      - name: Run gobalelint
+        run: go run ./cmd/gobalelint ./...
+
+      - name: Build CLI tools and examples
+        run: |
+          go build ./cmd/gobale ./cmd/gobalelint ./cmd/gobalesmoke
+          go build ./examples/echo ./examples/miniapp ./examples/otp ./examples/shop ./examples/advanced ./examples/fleet
+
+  integration-redis:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run Redis integration tests
+        env:
+          REDIS_ADDR: 127.0.0.1:6379
+        run: go test -tags=integration -race -v ./store/redisstore/...

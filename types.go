@@ -1,120 +1,80 @@
 package gobale
 
 import (
-	"encoding/json"
-	"io"
-	"math"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
-// Handler represents the singular signature for all middlewares and closures
-type Handler func(*Ctx)
+// Chat types
+const (
+	ChatPrivate = "private"
+	ChatGroup   = "group"
+	ChatChannel = "channel"
+)
 
-// Photo represents a slice of PhotoSize objects (for different resolutions)
-type Photo []PhotoSize
+// Member statuses
+const (
+	StatusCreator       = "creator"
+	StatusAdministrator = "administrator"
+	StatusMember        = "member"
+	StatusRestricted    = "restricted"
+)
 
-// SettingEntry stores system configuration toggle elements
-type SettingEntry struct {
-	Key         string
-	Label       string
-	Ptr         *bool
-	Default     bool
-	IsLocal     bool
-	ConfirmText string
-}
+// Transaction statuses returned by inquireTransaction
+const (
+	TxPending  = "pending"
+	TxPaid     = "paid"
+	TxFailed   = "failed"
+	TxRejected = "rejected"
+)
 
-// Update represents the incoming update envelope from Bale servers
+// Message entity types
+const (
+	EntityMention    = "mention"
+	EntityBotCommand = "bot_command"
+)
+
+// Update is a single incoming event
 type Update struct {
-	UpdateID         int               `json:"update_id"`
+	UpdateID         int64             `json:"update_id"`
 	Message          *Message          `json:"message,omitempty"`
 	EditedMessage    *Message          `json:"edited_message,omitempty"`
 	CallbackQuery    *CallbackQuery    `json:"callback_query,omitempty"`
 	PreCheckoutQuery *PreCheckoutQuery `json:"pre_checkout_query,omitempty"`
-	IsIntercepted    bool              `json:"-"` // Internal flag to verify intercepted Zalgo/Crash threats
 }
 
-// Message represents a single chat message containing text or media
-type Message struct {
-	// Unique message identifier inside this chat
-	MessageID int64 `json:"message_id"`
-	// Unique identifier of a forum topic/thread
-	MessageThreadID int64 `json:"message_thread_id,omitempty"`
-	// Date the message was sent in Unix time
-	Date int64 `json:"date"`
-	// Conversation the message belongs to
-	Chat Chat `json:"chat"`
-	// Sender, empty for messages sent to channels
-	From *User `json:"from,omitempty"`
-	// Sender of the message, sent on behalf of a chat
-	SenderChat *Chat `json:"sender_chat,omitempty"`
-	// For forwarded messages, sender of the original message
-	ForwardFrom *User `json:"forward_from,omitempty"`
-	// For forwarded messages, the chat from which the message was forwarded
-	ForwardFromChat *Chat `json:"forward_from_chat,omitempty"`
-	// For forwarded messages, the name of a hidden sender
-	ForwardSenderName string `json:"forward_sender_name,omitempty"`
-	// For forwarded messages, date the original message was sent
-	ForwardDate int64 `json:"forward_date,omitempty"`
-	// Information about the original message (Experimental)
-	ForwardOrigin *MessageOrigin `json:"forward_origin,omitempty"`
-	// For replies, the original message
-	ReplyToMessage *Message `json:"reply_to_message,omitempty"`
-	// Date the message was last edited in Unix time
-	EditDate int64 `json:"edit_date,omitempty"`
-	// The unique identifier of a media message group
-	MediaGroupID string `json:"media_group_id,omitempty"`
-	// For text messages, the actual UTF-8 text
-	Text string `json:"text,omitempty"`
-	// Special entities like usernames, URLs, bot commands, etc.
-	Entities []MessageEntity `json:"entities,omitempty"`
-	// Message is an animation, for example GIF
-	Animation *Animation `json:"animation,omitempty"`
-	// Message is an audio file
-	Audio *Audio `json:"audio,omitempty"`
-	// Message is a general file
-	Document *Document `json:"document,omitempty"`
-	// Message is a photo, available in different sizes
-	Photo Photo `json:"photo,omitempty"`
-	// Message is a sticker
-	Sticker *Sticker `json:"sticker,omitempty"`
-	// Message is a video
-	Video *Video `json:"video,omitempty"`
-	// Message is a voice message
-	Voice *Voice `json:"voice,omitempty"`
-	// Caption for the animation, audio, document, photo, video or voice
-	Caption string `json:"caption,omitempty"`
-	// Special entities that appear in the caption
-	CaptionEntities []MessageEntity `json:"caption_entities,omitempty"`
-	// Message is a shared contact
-	Contact *Contact `json:"contact,omitempty"`
-	// Message is a shared location
-	Location *Location `json:"location,omitempty"`
-	// Message is a native poll
-	Poll *Poll `json:"poll,omitempty"`
-	// New members that were added to the group
-	NewChatMembers []User `json:"new_chat_members,omitempty"`
-	// A member was removed from the group
-	LeftChatMember *User `json:"left_chat_member,omitempty"`
-	// Message is an invoice for a payment
-	Invoice *Invoice `json:"invoice,omitempty"`
-	// Message is a service message about a successful payment
-	SuccessfulPayment *SuccessfulPayment `json:"successful_payment,omitempty"`
-	// Service message: data sent by a Web App
-	WebAppData *WebAppData `json:"web_app_data,omitempty"`
-	// Inline keyboard attached to the message
-	ReplyMarkup *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
-}
-
-// User represents a Bale user account structure
+// User is a Bale user or bot
 type User struct {
-	ID           int64  `json:"id"`
-	IsBot        bool   `json:"is_bot"`
-	FirstName    string `json:"first_name"`
-	LastName     string `json:"last_name,omitempty"`
-	Username     string `json:"username,omitempty"`
-	LanguageCode string `json:"language_code,omitempty"`
+	ID                        int64  `json:"id"`
+	IsBot                     bool   `json:"is_bot"`
+	FirstName                 string `json:"first_name"`
+	LastName                  string `json:"last_name,omitempty"`
+	Username                  string `json:"username,omitempty"`
+	LanguageCode              string `json:"language_code,omitempty"`
+	HasMainWebApp             bool   `json:"has_main_web_app,omitempty"`
+	HasTopicsEnabled          bool   `json:"has_topics_enabled,omitempty"`
+	AllowsUsersToCreateTopics bool   `json:"allows_users_to_create_topics,omitempty"`
+	CanJoinGroups             bool   `json:"can_join_groups,omitempty"`
 }
 
-// Chat represents a private or group chat window
+// FullName joins first and last name
+func (u *User) FullName() string {
+	if u == nil {
+		return ""
+	}
+	return strings.TrimSpace(u.FirstName + " " + u.LastName)
+}
+
+// Mention renders a clickable Bale mention for the user
+func (u *User) Mention() string {
+	if u == nil {
+		return ""
+	}
+	return Mention(u.FullName(), u.ID)
+}
+
+// Chat is a conversation
 type Chat struct {
 	ID        int64  `json:"id"`
 	Type      string `json:"type"`
@@ -124,40 +84,41 @@ type Chat struct {
 	LastName  string `json:"last_name,omitempty"`
 }
 
-// ChatFullInfo represents detailed metadata returned for specific chats
+// ChatPhoto holds chat avatar file ids
+type ChatPhoto struct {
+	SmallFileID       string `json:"small_file_id"`
+	SmallFileUniqueID string `json:"small_file_unique_id"`
+	BigFileID         string `json:"big_file_id"`
+	BigFileUniqueID   string `json:"big_file_unique_id"`
+}
+
+// ChatFullInfo is returned by getChat
 type ChatFullInfo struct {
-	ID           int64      `json:"id"`
-	Type         string     `json:"type"`
-	Title        string     `json:"title,omitempty"`
-	Username     string     `json:"username,omitempty"`
-	FirstName    string     `json:"first_name,omitempty"`
-	LastName     string     `json:"last_name,omitempty"`
+	Chat
 	Photo        *ChatPhoto `json:"photo,omitempty"`
 	Bio          string     `json:"bio,omitempty"`
 	Description  string     `json:"description,omitempty"`
 	InviteLink   string     `json:"invite_link,omitempty"`
-	LinkedChatID int64      `json:"linked_chat_id,omitempty"`
+	LinkedChatID string     `json:"linked_chat_id,omitempty"`
 }
 
-// CallbackQuery represents interactive inline button event payloads
-type CallbackQuery struct {
-	ID      string   `json:"id"`
-	From    User     `json:"from"`
-	Message *Message `json:"message,omitempty"`
-	Data    string   `json:"data"`
-}
-
+// MessageEntity marks a mention or bot command inside text (offset and length are in UTF-16 code units)
 type MessageEntity struct {
-	Type          string `json:"type"`
-	Offset        int    `json:"offset"`
-	Length        int    `json:"length"`
-	URL           string `json:"url,omitempty"`
-	User          *User  `json:"user,omitempty"`
-	Language      string `json:"language,omitempty"`
-	CustomEmojiID string `json:"custom_emoji_id,omitempty"`
+	Type   string `json:"type"`
+	Offset int    `json:"offset"`
+	Length int    `json:"length"`
 }
 
-// Animation represents silent loop video animation parameters
+// PhotoSize is one size of a photo or thumbnail
+type PhotoSize struct {
+	FileID       string `json:"file_id"`
+	FileUniqueID string `json:"file_unique_id"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
+	FileSize     int64  `json:"file_size,omitempty"`
+}
+
+// Animation is a gif or silent mp4
 type Animation struct {
 	FileID       string     `json:"file_id"`
 	FileUniqueID string     `json:"file_unique_id"`
@@ -170,7 +131,7 @@ type Animation struct {
 	FileSize     int64      `json:"file_size,omitempty"`
 }
 
-// Audio represents audio parameters
+// Audio is a music file
 type Audio struct {
 	FileID       string `json:"file_id"`
 	FileUniqueID string `json:"file_unique_id"`
@@ -181,7 +142,7 @@ type Audio struct {
 	FileSize     int64  `json:"file_size,omitempty"`
 }
 
-// Document represents generic document attachments
+// Document is a general file
 type Document struct {
 	FileID       string     `json:"file_id"`
 	FileUniqueID string     `json:"file_unique_id"`
@@ -191,25 +152,7 @@ type Document struct {
 	FileSize     int64      `json:"file_size,omitempty"`
 }
 
-// PhotoSize represents image dimensions and storage indicators
-type PhotoSize struct {
-	FileID       string `json:"file_id"`
-	FileUniqueID string `json:"file_unique_id"`
-	Width        int    `json:"width"`
-	Height       int    `json:"height"`
-	FileSize     int    `json:"file_size,omitempty"`
-}
-
-// Sticker represents static sticker metadata
-type Sticker struct {
-	FileID       string `json:"file_id"`
-	FileUniqueID string `json:"file_unique_id"`
-	Width        int    `json:"width"`
-	Height       int    `json:"height"`
-	FileSize     int    `json:"file_size,omitempty"`
-}
-
-// Video represents video attachment characteristics
+// Video is a video file
 type Video struct {
 	FileID       string `json:"file_id"`
 	FileUniqueID string `json:"file_unique_id"`
@@ -221,228 +164,23 @@ type Video struct {
 	FileSize     int64  `json:"file_size,omitempty"`
 }
 
-// Voice represents voice notes metadata
+// Voice is a voice note
 type Voice struct {
 	FileID       string `json:"file_id"`
 	FileUniqueID string `json:"file_unique_id"`
-	Duration     int    `json:"duration,omitempty"`
-	MimeType     string `json:"mime_type,omitempty"`
-	FileSize     int64  `json:"file_size,omitempty"`
 }
 
-// Contact represents shared phone directory contacts
-type Contact struct {
-	PhoneNumber string `json:"phone_number"`
-	FirstName   string `json:"first_name"`
-	LastName    string `json:"last_name,omitempty"`
-	UserID      int64  `json:"user_id,omitempty"`
-}
-
-// Location represents geocoordinates parameters
-type Location struct {
-	Longitude float64 `json:"longitude"`
-	Latitude  float64 `json:"latitude"`
-}
-
-// Invoice represents billing data
-type Invoice struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	TotalAmount int64  `json:"total_amount"`
-}
-
-// SuccessfulPayment represents completed payment structures
-type SuccessfulPayment struct {
-	Currency                string `json:"currency"`
-	TotalAmount             int64  `json:"total_amount"`
-	InvoicePayload          string `json:"invoice_payload"`
-	ShippingOptionID        string `json:"shipping_option_id,omitempty"`
-	TelegramPaymentChargeID string `json:"telegram_payment_charge_id,omitempty"`
-	BalePaymentChargeID     string `json:"bale_payment_charge_id,omitempty"`
-	ProviderPaymentChargeID string `json:"provider_payment_charge_id,omitempty"`
-}
-
-// MessageId represents created message identification envelopes
-type MessageId struct {
-	MessageID int64 `json:"message_id"`
-}
-
-// File represents file metadata
-type File struct {
+// Sticker is a sticker message payload
+type Sticker struct {
 	FileID       string `json:"file_id"`
 	FileUniqueID string `json:"file_unique_id"`
+	Type         string `json:"type,omitempty"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
 	FileSize     int64  `json:"file_size,omitempty"`
-	FilePath     string `json:"file_path,omitempty"`
 }
 
-// ReplyKeyboardMarkup represents custom static reply keyboard menus
-type ReplyKeyboardMarkup struct {
-	Keyboard        [][]KeyboardButton `json:"keyboard"`
-	ResizeKeyboard  bool               `json:"resize_keyboard,omitempty"`
-	OneTimeKeyboard bool               `json:"one_time_keyboard,omitempty"`
-}
-
-// InlineKeyboardMarkup represents interactive click callback keyboard layouts
-type InlineKeyboardMarkup struct {
-	InlineKeyboard [][]InlineKeyboardButton `json:"inline_keyboard"`
-}
-
-// KeyboardButton represents structured click elements inside reply keyboards
-type KeyboardButton struct {
-	Text            string      `json:"text"`
-	RequestContact  bool        `json:"request_contact,omitempty"`
-	RequestLocation bool        `json:"request_location,omitempty"`
-	WebApp          *WebAppInfo `json:"web_app,omitempty"`
-}
-
-// CopyTextButton represents text copy command wrapper
-type CopyTextButton struct {
-	Text string `json:"text"`
-}
-
-// InlineKeyboardButton represents interactive elements in glass inline keyboards
-type InlineKeyboardButton struct {
-	Text         string          `json:"text"`
-	URL          string          `json:"url,omitempty"`
-	CallbackData string          `json:"callback_data,omitempty"`
-	WebApp       *WebAppInfo     `json:"web_app,omitempty"`
-	CopyText     *CopyTextButton `json:"copy_text,omitempty"`
-}
-
-// ReplyKeyboardRemove triggers keyboard destruction layouts
-type ReplyKeyboardRemove struct {
-	RemoveKeyboard bool `json:"remove_keyboard"`
-}
-
-// WebAppData represents web app returned data payloads
-type WebAppData struct {
-	Data string `json:"data"`
-}
-
-// WebAppInfo contains webapp rendering URLs
-type WebAppInfo struct {
-	URL string `json:"url"`
-}
-
-// ChatMember represents a user membership context inside chats with verified Bale fields
-type ChatMember struct {
-	Status                string `json:"status"`
-	User                  User   `json:"user"`
-	IsAnonymous           bool   `json:"is_anonymous,omitempty"`
-	CanManageChat         bool   `json:"can_manage_chat,omitempty"`
-	CanManageTopics       bool   `json:"can_manage_topics,omitempty"`
-	CanDeleteMessages     bool   `json:"can_delete_messages,omitempty"`
-	CanManageVideoChats   bool   `json:"can_manage_video_chats,omitempty"`
-	CanRestrictMembers    bool   `json:"can_restrict_members,omitempty"`
-	CanPromoteMembers     bool   `json:"can_promote_members,omitempty"`
-	CanChangeInfo         bool   `json:"can_change_info,omitempty"`
-	CanInviteUsers        bool   `json:"can_invite_users,omitempty"`
-	CanPinMessages        bool   `json:"can_pin_messages,omitempty"`
-	IsMember              bool   `json:"is_member,omitempty"`
-	CanSendMessages       bool   `json:"can_send_messages,omitempty"`
-	CanSendMediaMessages  bool   `json:"can_send_media_messages,omitempty"`
-	CanSendOtherMessages  bool   `json:"can_send_other_messages,omitempty"`
-	CanAddWebPagePreviews bool   `json:"can_add_web_page_previews,omitempty"`
-	CanPostMessages       bool   `json:"can_post_messages,omitempty"`
-	CanEditMessages       bool   `json:"can_edit_messages,omitempty"`
-}
-
-// ChatPhoto represents chat avatar file references
-type ChatPhoto struct {
-	SmallFileID       string `json:"small_file_id"`
-	SmallFileUniqueID string `json:"small_file_unique_id"`
-	BigFileID         string `json:"big_file_id"`
-	BigFileUniqueID   string `json:"big_file_unique_id"`
-}
-
-// ResponseParameters holds retry directives returned by the API
-type ResponseParameters struct {
-	RetryAfter int `json:"retry_after,omitempty"`
-}
-
-// InputMedia represents parent abstraction interface for media groups
-type InputMedia interface {
-	MediaType() string
-}
-
-// InputMediaPhoto represents a photo element inside album arrays
-type InputMediaPhoto struct {
-	Type    string `json:"type"`
-	Media   string `json:"media"`
-	Caption string `json:"caption,omitempty"`
-}
-
-// MediaType returns element type string
-func (m InputMediaPhoto) MediaType() string { return "photo" }
-
-// InputMediaVideo represents a video element inside album arrays
-type InputMediaVideo struct {
-	Type      string `json:"type"`
-	Media     string `json:"media"`
-	Thumbnail string `json:"thumbnail,omitempty"`
-	Caption   string `json:"caption,omitempty"`
-	Width     int    `json:"width,omitempty"`
-	Height    int    `json:"height,omitempty"`
-	Duration  int    `json:"duration,omitempty"`
-}
-
-// MediaType returns element type string
-func (m InputMediaVideo) MediaType() string { return "video" }
-
-// InputMediaAnimation represents an animation element inside album arrays
-type InputMediaAnimation struct {
-	Type      string `json:"type"`
-	Media     string `json:"media"`
-	Thumbnail string `json:"thumbnail,omitempty"`
-	Caption   string `json:"caption,omitempty"`
-	Width     int    `json:"width,omitempty"`
-	Height    int    `json:"height,omitempty"`
-	Duration  int    `json:"duration,omitempty"`
-}
-
-// MediaType returns element type string
-func (m InputMediaAnimation) MediaType() string { return "animation" }
-
-// InputMediaAudio represents an audio element inside album arrays
-type InputMediaAudio struct {
-	Type      string `json:"type"`
-	Media     string `json:"media"`
-	Thumbnail string `json:"thumbnail,omitempty"`
-	Caption   string `json:"caption,omitempty"`
-	Duration  int    `json:"duration,omitempty"`
-	Title     string `json:"title,omitempty"`
-}
-
-// MediaType returns element type string
-func (m InputMediaAudio) MediaType() string { return "audio" }
-
-// InputMediaDocument represents a document element inside album arrays
-type InputMediaDocument struct {
-	Type      string `json:"type"`
-	Media     string `json:"media"`
-	Thumbnail string `json:"thumbnail,omitempty"`
-	Caption   string `json:"caption,omitempty"`
-}
-
-// MediaType returns element type string
-func (m InputMediaDocument) MediaType() string { return "document" }
-
-// InputFile represents physical disk file streaming parameters
-type InputFile struct {
-	Field    string
-	FileName string
-	Reader   io.Reader
-}
-
-// ChatInviteLink represents chat invitation links
-type ChatInviteLink struct {
-	InviteLink string `json:"invite_link"`
-	Creator    User   `json:"creator"`
-	IsPrimary  bool   `json:"is_primary"`
-	IsRevoked  bool   `json:"is_revoked"`
-}
-
-// StickerSet represents sticker package sets
+// StickerSet represents a sticker pack
 type StickerSet struct {
 	Name      string     `json:"name"`
 	Title     string     `json:"title"`
@@ -450,89 +188,253 @@ type StickerSet struct {
 	Thumbnail *PhotoSize `json:"thumbnail,omitempty"`
 }
 
-// StickerInput defines the interface for different types of sticker inputs
-type StickerInput interface {
-	StickerValue() string
-	IsLocal() bool
+// Contact is a shared phone contact
+type Contact struct {
+	PhoneNumber string `json:"phone_number"`
+	FirstName   string `json:"first_name"`
+	LastName    string `json:"last_name,omitempty"`
+	UserID      int64  `json:"user_id,omitempty"`
 }
 
-// StickerFileID represents a pre-uploaded sticker file ID
-type StickerFileID string
-
-// StickerValue returns the string value of the file ID
-func (s StickerFileID) StickerValue() string {
-	return string(s)
+// Location is a map point
+type Location struct {
+	Longitude float64 `json:"longitude"`
+	Latitude  float64 `json:"latitude"`
 }
 
-// IsLocal returns false since file ID is already on Bale servers
-func (s StickerFileID) IsLocal() bool {
-	return false
+// Invoice is a payment request message payload
+type Invoice struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	TotalAmount int64  `json:"total_amount"`
 }
 
-// MarshalJSON serializes the file ID into a clean JSON string
-func (s StickerFileID) MarshalJSON() ([]byte, error) {
-	return json.Marshal(string(s))
+// SuccessfulPayment is the receipt of a finished wallet payment
+type SuccessfulPayment struct {
+	Currency                string `json:"currency"`
+	TotalAmount             int64  `json:"total_amount"`
+	InvoicePayload          string `json:"invoice_payload"`
+	TelegramPaymentChargeID string `json:"telegram_payment_charge_id"`
+	ProviderPaymentChargeID string `json:"provider_payment_charge_id"`
 }
 
-// StickerURL represents an online HTTP URL pointing to a sticker image
-type StickerURL string
-
-// StickerValue returns the string value of the URL
-func (s StickerURL) StickerValue() string {
-	return string(s)
+// WebAppData is data sent from a mini app through sendData
+type WebAppData struct {
+	Data string `json:"data"`
 }
 
-// IsLocal returns false since the URL is an online link
-func (s StickerURL) IsLocal() bool {
-	return false
+// ForumTopicCreated is the service message of a new topic
+type ForumTopicCreated struct {
+	Name string `json:"name,omitempty"`
 }
 
-// MarshalJSON serializes the URL into a clean JSON string
-func (s StickerURL) MarshalJSON() ([]byte, error) {
-	return json.Marshal(string(s))
+// ForumTopic is a topic in a private chat with the bot
+type ForumTopic struct {
+	MessageThreadID int64  `json:"message_thread_id"`
+	Name            string `json:"name"`
 }
 
-// StickerFilePath represents a local physical file path of a sticker
-type StickerFilePath string
-
-// StickerValue returns the string path of the local file
-func (s StickerFilePath) StickerValue() string {
-	return string(s)
+// Message is a chat message
+type Message struct {
+	MessageID         int64                 `json:"message_id"`
+	MessageThreadID   int64                 `json:"message_thread_id,omitempty"`
+	From              *User                 `json:"from,omitempty"`
+	Date              int64                 `json:"date"`
+	Chat              Chat                  `json:"chat"`
+	SenderChat        *Chat                 `json:"sender_chat,omitempty"`
+	ForwardFrom       *User                 `json:"forward_from,omitempty"`
+	ForwardFromChat   *Chat                 `json:"forward_from_chat,omitempty"`
+	ForwardFromMsgID  int64                 `json:"forward_from_message_id,omitempty"`
+	ForwardDate       int64                 `json:"forward_date,omitempty"`
+	ReplyToMessage    *Message              `json:"reply_to_message,omitempty"`
+	EditDate          int64                 `json:"edit_date,omitempty"`
+	MediaGroupID      string                `json:"media_group_id,omitempty"`
+	Text              string                `json:"text,omitempty"`
+	Entities          []MessageEntity       `json:"entities,omitempty"`
+	Animation         *Animation            `json:"animation,omitempty"`
+	Audio             *Audio                `json:"audio,omitempty"`
+	Document          *Document             `json:"document,omitempty"`
+	Photo             []PhotoSize           `json:"photo,omitempty"`
+	Sticker           *Sticker              `json:"sticker,omitempty"`
+	Video             *Video                `json:"video,omitempty"`
+	Voice             *Voice                `json:"voice,omitempty"`
+	Caption           string                `json:"caption,omitempty"`
+	CaptionEntities   []MessageEntity       `json:"caption_entities,omitempty"`
+	Contact           *Contact              `json:"contact,omitempty"`
+	Location          *Location             `json:"location,omitempty"`
+	NewChatMembers    []User                `json:"new_chat_members,omitempty"`
+	LeftChatMember    *User                 `json:"left_chat_member,omitempty"`
+	Invoice           *Invoice              `json:"invoice,omitempty"`
+	SuccessfulPayment *SuccessfulPayment    `json:"successful_payment,omitempty"`
+	WebAppData        *WebAppData           `json:"web_app_data,omitempty"`
+	ReplyMarkup       *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
+	ForumTopicCreated *ForumTopicCreated    `json:"forum_topic_created,omitempty"`
 }
 
-// IsLocal returns true since this represents a local physical file path
-func (s StickerFilePath) IsLocal() bool {
-	return true
+// Kind classifies what a message carries
+type Kind string
+
+// Message kinds
+const (
+	KindText      Kind = "text"
+	KindPhoto     Kind = "photo"
+	KindVideo     Kind = "video"
+	KindAudio     Kind = "audio"
+	KindVoice     Kind = "voice"
+	KindDocument  Kind = "document"
+	KindAnimation Kind = "animation"
+	KindSticker   Kind = "sticker"
+	KindContact   Kind = "contact"
+	KindLocation  Kind = "location"
+	KindInvoice   Kind = "invoice"
+	KindPayment   Kind = "payment"
+	KindWebApp    Kind = "web_app_data"
+	KindJoin      Kind = "join"
+	KindLeave     Kind = "leave"
+	KindTopic     Kind = "topic"
+	KindOther     Kind = "other"
+)
+
+// Kind returns the dominant content kind of the message
+func (m *Message) Kind() Kind {
+	switch {
+	case m == nil:
+		return KindOther
+	case len(m.NewChatMembers) > 0:
+		return KindJoin
+	case m.LeftChatMember != nil:
+		return KindLeave
+	case m.SuccessfulPayment != nil:
+		return KindPayment
+	case m.WebAppData != nil:
+		return KindWebApp
+	case m.ForumTopicCreated != nil:
+		return KindTopic
+	case m.Animation != nil:
+		return KindAnimation
+	case len(m.Photo) > 0:
+		return KindPhoto
+	case m.Video != nil:
+		return KindVideo
+	case m.Audio != nil:
+		return KindAudio
+	case m.Voice != nil:
+		return KindVoice
+	case m.Document != nil:
+		return KindDocument
+	case m.Sticker != nil:
+		return KindSticker
+	case m.Contact != nil:
+		return KindContact
+	case m.Location != nil:
+		return KindLocation
+	case m.Invoice != nil:
+		return KindInvoice
+	case m.Text != "":
+		return KindText
+	}
+	return KindOther
 }
 
-// MarshalJSON serializes the file path into a clean JSON string
-func (s StickerFilePath) MarshalJSON() ([]byte, error) {
-	return json.Marshal(string(s))
+// Content returns the text or the caption of the message
+func (m *Message) Content() string {
+	if m == nil {
+		return ""
+	}
+	if m.Text != "" {
+		return m.Text
+	}
+	return m.Caption
 }
 
-// InputSticker represents sticker configuration for custom sets with strict typing
-type InputSticker struct {
-	Sticker   StickerInput `json:"sticker"`
-	EmojiList []string     `json:"emoji_list"`
-	Keywords  []string     `json:"keywords,omitempty"`
+// ContentEntities returns Entities for text messages and CaptionEntities for media captions
+func (m *Message) ContentEntities() []MessageEntity {
+	if m == nil {
+		return nil
+	}
+	if m.Text != "" {
+		return m.Entities
+	}
+	return m.CaptionEntities
 }
 
-// LabeledPrice represents billing price elements
-type LabeledPrice struct {
-	Label  string `json:"label"`
-	Amount int64  `json:"amount"`
+// EntityText extracts the substring of Content() covered by e, converting UTF-16 offsets safely
+func (m *Message) EntityText(e MessageEntity) string {
+	return utf16Slice(m.Content(), e.Offset, e.Length)
 }
 
-// Transaction represents transaction logs on Bale database
-type Transaction struct {
-	ID        string `json:"id"`
-	Status    string `json:"status"`
-	UserID    int64  `json:"userID"`
-	Amount    int64  `json:"amount"`
-	CreatedAt int64  `json:"createdAt"`
+// EntitiesOf returns all extracted substrings of Content() matching entityType
+func (m *Message) EntitiesOf(entityType string) []string {
+	var out []string
+	for _, e := range m.ContentEntities() {
+		if e.Type == entityType {
+			if txt := m.EntityText(e); txt != "" {
+				out = append(out, txt)
+			}
+		}
+	}
+	return out
 }
 
-// PreCheckoutQuery represents payment validation requests
+// Mentions returns all @username mentions present in the message
+func (m *Message) Mentions() []string { return m.EntitiesOf(EntityMention) }
+
+// Commands returns all /command entities present in the message
+func (m *Message) Commands() []string { return m.EntitiesOf(EntityBotCommand) }
+
+func utf16Slice(s string, offset, length int) string {
+	if s == "" || offset < 0 || length <= 0 {
+		return ""
+	}
+	end := offset + length
+	startByte, endByte := -1, -1
+	pos := 0
+	for i := 0; i < len(s); {
+		r, w := utf8.DecodeRuneInString(s[i:])
+		if pos == offset {
+			startByte = i
+		}
+		if pos == end {
+			endByte = i
+			break
+		}
+		n := utf16.RuneLen(r)
+		if n < 0 {
+			n = 1
+		}
+		pos += n
+		if startByte < 0 && pos > offset {
+			startByte = i
+		}
+		i += w
+		if endByte < 0 && pos >= end {
+			endByte = i
+			break
+		}
+	}
+	if startByte < 0 {
+		return ""
+	}
+	if endByte < 0 {
+		endByte = len(s)
+	}
+	return s[startByte:endByte]
+}
+
+// MessageID wraps the id returned by copyMessage
+type MessageID struct {
+	MessageID int64 `json:"message_id"`
+}
+
+// CallbackQuery is raised when an inline button is pressed
+type CallbackQuery struct {
+	ID      string   `json:"id"`
+	From    User     `json:"from"`
+	Message *Message `json:"message,omitempty"`
+	Data    string   `json:"data,omitempty"`
+}
+
+// PreCheckoutQuery asks the bot to confirm a wallet payment
 type PreCheckoutQuery struct {
 	ID             string `json:"id"`
 	From           User   `json:"from"`
@@ -541,119 +443,80 @@ type PreCheckoutQuery struct {
 	InvoicePayload string `json:"invoice_payload"`
 }
 
-// IsCreator checks if the member is the owner/creator of the chat
-func (cm *ChatMember) IsCreator() bool {
-	return cm.Status == "creator"
+// File is a downloadable file descriptor
+type File struct {
+	FileID       string `json:"file_id"`
+	FileUniqueID string `json:"file_unique_id"`
+	FileSize     int64  `json:"file_size,omitempty"`
+	FilePath     string `json:"file_path,omitempty"`
 }
 
-// IsAdmin checks if the member has administrator or creator privileges
-func (cm *ChatMember) IsAdmin() bool {
-	return cm.Status == "administrator" || cm.Status == "creator"
+// ChatMember merges all member kinds into one struct
+type ChatMember struct {
+	Status string `json:"status"`
+	User   User   `json:"user"`
+
+	CanDeleteMessages   bool `json:"can_delete_messages,omitempty"`
+	CanManageVideoChats bool `json:"can_manage_video_chats,omitempty"`
+	CanRestrictMembers  bool `json:"can_restrict_members,omitempty"`
+	CanPromoteMembers   bool `json:"can_promote_members,omitempty"`
+	CanChangeInfo       bool `json:"can_change_info,omitempty"`
+	CanInviteUsers      bool `json:"can_invite_users,omitempty"`
+	CanPostStories      bool `json:"can_post_stories,omitempty"`
+	CanPostMessages     bool `json:"can_post_messages,omitempty"`
+	CanEditMessages     bool `json:"can_edit_messages,omitempty"`
+	CanPinMessages      bool `json:"can_pin_messages,omitempty"`
+
+	IsMember         bool `json:"is_member,omitempty"`
+	CanSendMessages  bool `json:"can_send_messages,omitempty"`
+	CanSendAudios    bool `json:"can_send_audios,omitempty"`
+	CanSendDocuments bool `json:"can_send_documents,omitempty"`
+	CanSendPhotos    bool `json:"can_send_photos,omitempty"`
+	CanSendVideos    bool `json:"can_send_videos,omitempty"`
 }
 
-// IsRegularMember checks if the member is a standard regular group member
-func (cm *ChatMember) IsRegularMember() bool {
-	return cm.Status == "member"
+// IsAdmin reports whether the member is the owner or an administrator
+func (m *ChatMember) IsAdmin() bool {
+	return m != nil && (m.Status == StatusCreator || m.Status == StatusAdministrator)
 }
 
-// Mention returns the formatted mention string for the user (prefixed with @ if username is present)
-func (u *User) Mention() string {
-	if u.Username != "" {
-		return "@" + u.Username
-	}
-	return Bold(u.FirstName)
-}
-
-// WebhookInfo contains information about the current status of a webhook on Bale servers
-type WebhookInfo struct {
-	URL                  string   `json:"url"`
-	HasCustomCertificate bool     `json:"has_custom_certificate"`
-	PendingUpdateCount   int      `json:"pending_update_count"`
-	IPAddress            string   `json:"ip_address,omitempty"`
-	LastErrorDate        int64    `json:"last_error_date,omitempty"`
-	LastErrorMessage     string   `json:"last_error_message,omitempty"`
-	MaxConnections       int      `json:"max_connections,omitempty"`
-	AllowedUpdates       []string `json:"allowed_updates,omitempty"`
-}
-
-// SafirResponse represents the JSON output envelope returned by Bale Safir servers
-type SafirResponse struct {
-	MessageID string     `json:"message_id"`
-	ErrorData []SafirErr `json:"error_data"`
-}
-
-// SafirErr represents individual recipient validation errors returned by Safir
-type SafirErr struct {
-	PhoneNumber string `json:"phone_number"`
-	Code        int    `json:"code"`
+// BotCommand is one entry of the bot command menu
+type BotCommand struct {
+	Command     string `json:"command"`
 	Description string `json:"description"`
 }
 
-// MessageOrigin represents the origin of a forwarded message
-type MessageOrigin struct {
-	Type            string `json:"type"`
-	Date            int64  `json:"date"`
-	SenderUser      *User  `json:"sender_user,omitempty"`
-	SenderUserName  string `json:"sender_user_name,omitempty"`
-	SenderChat      *Chat  `json:"sender_chat,omitempty"`
-	AuthorSignature string `json:"author_signature,omitempty"`
-	Chat            *Chat  `json:"chat,omitempty"`
-	MessageID       int64  `json:"message_id,omitempty"`
+// WebhookInfo describes the active webhook
+type WebhookInfo struct {
+	URL string `json:"url"`
 }
 
-// Largest returns the PhotoSize with the highest resolution (usually the last element)
-func (p Photo) Largest() *PhotoSize {
-	if len(p) == 0 {
-		return nil
-	}
-	// Bale and Telegram put the largest photo at the end of the slice
-	return &p[len(p)-1]
+// LabeledPrice is one line of an invoice in IRR
+type LabeledPrice struct {
+	Label  string `json:"label"`
+	Amount int64  `json:"amount"`
 }
 
-// DistanceTo calculates the distance in kilometers between two locations
-func (l *Location) DistanceTo(other *Location) float64 {
-	const earthRadius = 6371.0 // Earth radius in kilometers
-
-	lat1 := l.Latitude * math.Pi / 180
-	lon1 := l.Longitude * math.Pi / 180
-	lat2 := other.Latitude * math.Pi / 180
-	lon2 := other.Longitude * math.Pi / 180
-
-	dlat := lat2 - lat1
-	dlon := lon2 - lon1
-
-	// Haversine formula implementation
-	a := math.Pow(math.Sin(dlat/2), 2) + math.Cos(lat1)*math.Cos(lat2)*math.Pow(math.Sin(dlon/2), 2)
-	c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
-
-	return earthRadius * c
+// Transaction is returned by inquireTransaction
+type Transaction struct {
+	ID        string `json:"id"`
+	Status    string `json:"status"`
+	UserID    int64  `json:"userID"`
+	Amount    int64  `json:"amount"`
+	CreatedAt int64  `json:"createdAt"`
 }
 
-// EXPERIMENTAL (Not Implemented)
-
-// PollOption represents a single choice in a poll
-type PollOption struct {
-	Text         string `json:"text"`
-	VoterCount   int    `json:"voter_count"`
-	PersistentID int    `json:"persistent_id"`
+// BotName is returned by getMyName
+type BotName struct {
+	Name string `json:"name"`
 }
 
-// Poll contains all information about a poll
-type Poll struct {
-	ID                    string       `json:"id"`
-	Question              string       `json:"question"`
-	Options               []PollOption `json:"options"`
-	TotalVoterCount       int          `json:"total_voter_count"`
-	IsClosed              bool         `json:"is_closed"`
-	IsAnonymous           bool         `json:"is_anonymous"`
-	Type                  string       `json:"type"`
-	AllowsMultipleAnswers bool         `json:"allows_multiple_answers"`
-	AllowsRevoting        bool         `json:"allows_revoting"`
-	MembersOnly           bool         `json:"members_only"`
+// BotDescription is returned by getMyDescription (the welcome text of an empty chat)
+type BotDescription struct {
+	Description string `json:"description"`
 }
 
-// UserProfilePhotos represents a user's profile photos returned by Bale
-type UserProfilePhotos struct {
-	TotalCount int           `json:"total_count"`
-	Photos     [][]PhotoSize `json:"photos"`
+// BotShortDescription is returned by getMyShortDescription (shown on the profile page)
+type BotShortDescription struct {
+	ShortDescription string `json:"short_description"`
 }
