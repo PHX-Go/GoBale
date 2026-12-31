@@ -55,7 +55,7 @@ func TestTypedLintCatchesChainVarsAndAvoidsFalsePositives(t *testing.T) {
 	root := filepath.Clean(filepath.Join(wd, "..", ".."))
 	dir := t.TempDir()
 
-	gomod := "module example.com/linttest\n\ngo 1.26\n\nrequire github.com/PHX-Go/GoBale v0.0.0\n\nreplace github.com/PHX-Go/GoBale => " +
+	gomod := "module example.com/linttest\n\ngo 1.26\n\nrequire github.com/PHX-Go/GoBale/v2 v2.0.0\n\nreplace github.com/PHX-Go/GoBale/v2 => " +
 		strconv.Quote(filepath.ToSlash(root)) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0o644); err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestTypedLintCatchesChainVarsAndAvoidsFalsePositives(t *testing.T) {
 
 	src := `package main
 
-import gobale "github.com/PHX-Go/GoBale"
+import gobale "github.com/PHX-Go/GoBale/v2"
 
 type unrelated struct{}
 func (u unrelated) Send() unrelated   { return u }

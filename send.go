@@ -112,7 +112,7 @@ func (s *SendChain) media(k sendKind, f any) *SendChain {
 	return s
 }
 
-// Photo sends an image: file_id, URL, local path or InputFile
+// Photo sends an image: file_id, URL or InputFile (use FilePath to upload a local file)
 func (s *SendChain) Photo(f any) *SendChain { return s.media(kindPhoto, f) }
 
 // Audio sends a music file (mp3 or m4a)
@@ -668,6 +668,35 @@ func (a *AlbumChain) Photo(f any, caption ...string) *AlbumChain { return a.add(
 
 // Video adds a video
 func (a *AlbumChain) Video(f any, caption ...string) *AlbumChain { return a.add("video", f, caption) }
+
+// VideoMeta sets width, height, duration (seconds) and an optional JPEG thumbnail upload on the video added last
+func (a *AlbumChain) VideoMeta(width, height, duration int, thumbnail ...InputFile) *AlbumChain {
+	if len(a.items) == 0 || a.items[len(a.items)-1]["type"] != "video" {
+		a.err = errors.New("gobale: VideoMeta() must follow Video()")
+		return a
+	}
+	item := a.items[len(a.items)-1]
+	for k, v := range map[string]int{"width": width, "height": height, "duration": duration} {
+		if v > 0 {
+			item[k] = v
+		}
+	}
+	if len(thumbnail) > 0 {
+		t := thumbnail[0]
+		if !t.IsUpload() {
+			a.err = errors.New("gobale: a thumbnail must be a new upload")
+			return a
+		}
+		if err := t.checkSize(200 << 10); err != nil {
+			a.err = err
+			return a
+		}
+		name := fmt.Sprintf("thumb%d", len(a.items)-1)
+		a.files[name] = t
+		item["thumbnail"] = "attach://" + name
+	}
+	return a
+}
 
 // Go sends the album
 func (a *AlbumChain) Go() ([]Message, error) {

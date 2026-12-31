@@ -1,5 +1,13 @@
 # راهنمای مهاجرت از نسخهٔ قبلی
 
+## از v2.1.0 به v2.2.0
+
+| قبل | بعد |
+|---|---|
+| `import "github.com/PHX-Go/GoBale"` | `import "github.com/PHX-Go/GoBale/v2"` (و `go.mod`) |
+| `.Photo("a.jpg")` | `.Photo(gobale.FilePath("a.jpg"))` |
+| ارسال دوبارهٔ یک `FileReader` | برای هر ارسال `FileReader` تازه یا `FileBytes` بسازید |
+
 ## تغییرات API و رفتار
 
 | در نسخهٔ قبلی | در نسخهٔ فعلی |

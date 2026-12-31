@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
-	"github.com/PHX-Go/GoBale/x/signed"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/x/signed"
 )
 
 func TestSignVerifyTamperUserAndExpiry(t *testing.T) {

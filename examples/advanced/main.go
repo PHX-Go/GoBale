@@ -11,14 +11,14 @@ import (
 	"strings"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/x/conv"
-	"github.com/PHX-Go/GoBale/x/obs"
-	"github.com/PHX-Go/GoBale/x/referral"
-	"github.com/PHX-Go/GoBale/x/schedule"
-	"github.com/PHX-Go/GoBale/x/support"
-	"github.com/PHX-Go/GoBale/x/users"
-	"github.com/PHX-Go/GoBale/x/widgets"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/x/conv"
+	"github.com/PHX-Go/GoBale/v2/x/obs"
+	"github.com/PHX-Go/GoBale/v2/x/referral"
+	"github.com/PHX-Go/GoBale/v2/x/schedule"
+	"github.com/PHX-Go/GoBale/v2/x/support"
+	"github.com/PHX-Go/GoBale/v2/x/users"
+	"github.com/PHX-Go/GoBale/v2/x/widgets"
 )
 
 func main() {

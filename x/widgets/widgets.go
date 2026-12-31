@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/x/fa"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/x/fa"
 )
 
 // Bar renders a progress bar, e.g. Bar(0.6, 10) is ▰▰▰▰▰▰▱▱▱▱

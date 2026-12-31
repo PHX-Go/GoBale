@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
-	"github.com/PHX-Go/GoBale/x/orders"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/x/orders"
 )
 
 type fixture struct {
@@ -141,5 +141,35 @@ func TestCreateValidation(t *testing.T) {
 	f := setup(t)
 	if _, err := f.ord.Create(context.Background(), 1, 1, "x", 0, nil); err == nil {
 		t.Fatal("zero amount")
+	}
+}
+
+func TestRefundPartialThenRest(t *testing.T) {
+	f := setup(t)
+	u := f.tt.User(5).Says("/buy")
+	p := payloadOf(t, f.tt)
+	u.Pays(p, 50000)
+	f.mu.Lock()
+	id := f.last.ID
+	f.mu.Unlock()
+	ctx := context.Background()
+	if err := f.ord.Refund(ctx, id, 20000); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := f.ord.Get(ctx, id); o.Status != orders.Paid || o.Meta["refunded"] != "20000" {
+		t.Fatalf("%+v", o)
+	}
+	if err := f.ord.Refund(ctx, id, 40000); err == nil {
+		t.Fatal("over refund accepted")
+	}
+	if err := f.ord.Refund(ctx, id, 0); err != nil {
+		t.Fatal(err)
+	}
+	if o, _ := f.ord.Get(ctx, id); o.Status != orders.Refunded {
+		t.Fatalf("%+v", o)
+	}
+	calls := f.tt.Calls("refundTransaction")
+	if len(calls) != 2 || calls[1].Params["amount"].(float64) != 30000 {
+		t.Fatalf("%v", calls)
 	}
 }

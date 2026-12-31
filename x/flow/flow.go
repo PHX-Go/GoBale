@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // Data holds the answers of a flow, keyed by step key

@@ -1,5 +1,26 @@
 # Changelog
 
+## v2.2.0
+
+### تغییرات ناسازگار
+
+- مسیر ماژول `github.com/PHX-Go/GoBale/v2` شد (الزام Go برای نسخهٔ ۲).
+- رشتهٔ معمولی دیگر فایل محلی را آپلود نمی‌کند؛ از `FilePath` استفاده کنید.
+- `FileReader` تکرار خودکار ندارد و استفادهٔ دوباره `ErrReaderConsumed` می‌دهد.
+
+### رفع باگ
+
+- حفظ زنجیرهٔ خطا (`errors.Is`/`errors.As`) همراه با پنهان ماندن توکن؛ مدارشکن همچنان timeoutها را خرابی می‌شمارد.
+- `x/outbox`: timeout مبهم دوباره ارسال نمی‌شود؛ شکست در اتصال تکرار می‌شود.
+- جدا شدن کلیدهای `DistributedRateLimit` و `CallbackDebounce` هر نمونه.
+- `x/orders`: رسیدگی به وضعیت‌های `refunded` و `partially_refunded` و ذخیرهٔ شناسهٔ پرداخت در `Reconcile`.
+
+### قابلیت‌های جدید
+
+- `Pay().Refund` / `RefundStar`، `Orders.Refund`، `bot.Wallet` (موجودی، تاریخچه، تسویه، استعلام، برداشت روزانه).
+- `bot.Stickers` (آپلود، ساخت و افزودن به استیکرست)، `AlbumChain.VideoMeta`، `PollChain.AckAfterHandle`.
+- بررسی `gofmt` در CI و پشتیبانی متدهای جدید در `gobaletest`.
+
 ## v2.1.0
 
 ### هسته و یکدستی API

@@ -1,7 +1,7 @@
 // Package menu provides page navigation with an automatic back stack stored in the session
 package menu
 
-import gobale "github.com/PHX-Go/GoBale"
+import gobale "github.com/PHX-Go/GoBale/v2"
 
 // View is what a page renders
 type View struct {

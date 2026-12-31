@@ -134,7 +134,7 @@ func (br *breaker) record(err error) {
 
 // isOutage separates Bale or network trouble from caller mistakes (4xx) and cancellations
 func isOutage(err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrCircuitOpen) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, ErrCircuitOpen) || errors.Is(err, ErrReaderConsumed) {
 		return false
 	}
 	if ae, ok := IsAPIError(err); ok {

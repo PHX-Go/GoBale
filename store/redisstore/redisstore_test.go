@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // fakeRedis speaks just enough RESP for AUTH, SELECT, GET, SET (PX/NX), DEL, SCAN and EVAL

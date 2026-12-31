@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
-	"github.com/PHX-Go/GoBale/x/pager"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/x/pager"
 )
 
 func items(n int) []pager.Item {

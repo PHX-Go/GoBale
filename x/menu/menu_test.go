@@ -3,9 +3,9 @@ package menu_test
 import (
 	"testing"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
-	"github.com/PHX-Go/GoBale/x/menu"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/x/menu"
 )
 
 func TestNavigationStack(t *testing.T) {

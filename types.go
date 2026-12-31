@@ -27,6 +27,9 @@ const (
 	TxPaid     = "paid"
 	TxFailed   = "failed"
 	TxRejected = "rejected"
+
+	TxRefunded          = "refunded"
+	TxPartiallyRefunded = "partially_refunded"
 )
 
 // Message entity types
@@ -504,6 +507,8 @@ type Transaction struct {
 	UserID    int64  `json:"userID"`
 	Amount    int64  `json:"amount"`
 	CreatedAt int64  `json:"createdAt"`
+
+	ProviderPaymentChargeID string `json:"provider_payment_charge_id,omitempty"`
 }
 
 // BotName is returned by getMyName

@@ -19,7 +19,7 @@ import (
 	"regexp"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // Dialect selects placeholder style, column types and upsert syntax

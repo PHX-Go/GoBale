@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
-	"github.com/PHX-Go/GoBale/x/fa"
-	"github.com/PHX-Go/GoBale/x/widgets"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/x/fa"
+	"github.com/PHX-Go/GoBale/v2/x/widgets"
 )
 
 func TestBars(t *testing.T) {

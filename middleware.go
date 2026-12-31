@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 )
+
+var rateLimitSeq, debounceSeq atomic.Uint64
 
 // Logger logs every update with its duration
 func Logger() Handler {
@@ -65,12 +68,14 @@ func DistributedRateLimit(cooldown time.Duration, onLimit ...Handler) Handler {
 	if cooldown <= 0 {
 		cooldown = time.Second
 	}
+	// each limiter owns its keys; servers running the same code create limiters in the same order
+	ns := fmt.Sprintf("rl:%d:%d", rateLimitSeq.Add(1), cooldown.Milliseconds())
 	var mu sync.Mutex
 	local := map[int64]time.Time{}
 	return func(c *Ctx) {
 		uid := c.UserID()
 		if os, ok := c.Bot.Store().(OnceStore); ok {
-			created, err := os.SetOnce(c.Context(), fmt.Sprintf("rl:%d", uid), cooldown)
+			created, err := os.SetOnce(c.Context(), fmt.Sprintf("%s:%d", ns, uid), cooldown)
 			if err == nil {
 				if created {
 					c.Next()
@@ -118,6 +123,7 @@ func CallbackDebounce(window time.Duration, alert ...string) Handler {
 	if window <= 0 {
 		window = time.Second
 	}
+	ns := fmt.Sprintf("cb:%d:%d", debounceSeq.Add(1), window.Milliseconds())
 	var mu sync.Mutex
 	seen := map[clickKey]time.Time{}
 	answerDebounced := func(c *Ctx) {
@@ -138,7 +144,7 @@ func CallbackDebounce(window time.Duration, alert ...string) Handler {
 			msgID = c.Message.MessageID
 		}
 		if os, ok := c.Bot.Store().(OnceStore); ok {
-			key := fmt.Sprintf("cb:%d:%d:%s", c.UserID(), msgID, c.Callback.Data)
+			key := fmt.Sprintf("%s:%d:%d:%s", ns, c.UserID(), msgID, c.Callback.Data)
 			if created, err := os.SetOnce(c.Context(), key, window); err == nil {
 				if !created {
 					answerDebounced(c)

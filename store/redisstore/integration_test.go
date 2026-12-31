@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 func openRealRedis(t *testing.T) *Conn {

@@ -3,16 +3,18 @@ package outbox_test
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
-	"github.com/PHX-Go/GoBale/x/outbox"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/x/outbox"
 )
 
 func TestRetriesDropFailAndStats(t *testing.T) {
@@ -149,4 +151,15 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return 0
+}
+
+func TestClassifyNetworkErrors(t *testing.T) {
+	dial := &url.Error{Op: "Post", URL: "u", Err: &net.OpError{Op: "dial", Err: context.DeadlineExceeded}}
+	if outbox.DefaultClassify(dial) != outbox.Retry {
+		t.Fatal("a failed connect was never sent and must be retried")
+	}
+	read := &url.Error{Op: "Post", URL: "u", Err: context.DeadlineExceeded}
+	if outbox.DefaultClassify(read) != outbox.Fail {
+		t.Fatal("an ambiguous timeout must not be resent")
+	}
 }

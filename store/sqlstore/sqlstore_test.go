@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // minimal fake driver recognizing the statements the store issues

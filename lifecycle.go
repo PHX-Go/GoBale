@@ -175,14 +175,28 @@ func (d *dedupe) release(id int64) {
 
 // enqueue schedules an update; false means it was refused (shutting down or queue wait expired)
 func (b *Bot) enqueue(ctx context.Context, u *Update) bool {
+	return b.enqueueDone(ctx, u, nil)
+}
+
+// enqueueDone is enqueue with a callback that runs once the update has been handled (or was a duplicate)
+func (b *Bot) enqueueDone(ctx context.Context, u *Update, done func()) bool {
 	if b.closing.Load() {
 		return false
 	}
 	if !b.seen.reserve(u.UpdateID) {
 		b.log.Debug("duplicate update skipped", "update", u.UpdateID)
+		if done != nil {
+			done()
+		}
 		return true
 	}
-	if !b.exec.submit(ctx, updateKey(u), func() { b.handle(u) }) {
+	job := func() {
+		if done != nil {
+			defer done()
+		}
+		b.handle(u)
+	}
+	if !b.exec.submit(ctx, updateKey(u), job) {
 		b.seen.release(u.UpdateID)
 		return false
 	}

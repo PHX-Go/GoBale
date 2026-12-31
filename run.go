@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -112,7 +113,13 @@ type PollChain struct {
 	timeout int
 	limit   int
 	drop    bool
+	safeAck bool
 }
+
+// AckAfterHandle confirms a batch to Bale only after its handlers have finished, so a crash redelivers it
+// instead of losing it (handlers should be idempotent). The next batch waits for the slowest handler of the
+// current one. Albums buffered by CollectMediaGroup are not covered.
+func (p *PollChain) AckAfterHandle() *PollChain { p.safeAck = true; return p }
 
 // Timeout sets the long poll seconds (default 30)
 func (p *PollChain) Timeout(s int) *PollChain { p.timeout = s; return p }
@@ -131,9 +138,12 @@ func (p *PollChain) Go() error {
 	if err := b.start(ctx); err != nil {
 		return err
 	}
-	var offset int64 // next update id to request; only advanced after the update was queued
+	var offset int64 // next update id to request
+	var queued int64 // id after the last queued update; equals offset unless AckAfterHandle is waiting
 	defer func() {
 		b.shutdown(func(actx context.Context) {
+			// ack runs only after a full drain, so everything queued has finished
+			offset = max(offset, queued)
 			if offset == 0 {
 				return
 			}
@@ -172,20 +182,46 @@ func (p *PollChain) Go() error {
 			continue
 		}
 		fails = 0
+		var batch sync.WaitGroup
 		for i := range ups {
 			u := ups[i]
-			if !b.enqueue(ctx, &u) {
+			var done func()
+			if p.safeAck {
+				batch.Add(1)
+				done = batch.Done
+			}
+			if !b.enqueueDone(ctx, &u, done) {
+				if done != nil {
+					done()
+				}
 				break // shutting down: this update stays unacknowledged and is redelivered
 			}
-			if u.UpdateID >= offset {
-				offset = u.UpdateID + 1
-			}
+			queued = max(queued, u.UpdateID+1)
 		}
+		if p.safeAck && !waitGroup(ctx, &batch) {
+			break
+		}
+		offset = max(offset, queued)
 	}
 	// a second Ctrl+C now terminates immediately instead of waiting for the drain
 	stop()
 	b.log.Info("shutdown requested, press Ctrl+C again to force quit")
 	return nil
+}
+
+// waitGroup waits for wg and reports false when ctx ends first
+func waitGroup(ctx context.Context, wg *sync.WaitGroup) bool {
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // Handler returns an http.Handler accepting Bale webhook posts; mount it on your own server

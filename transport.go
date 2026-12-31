@@ -11,6 +11,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -56,17 +57,28 @@ func (t *transport) fileURL(path string) string {
 	return t.base + "/file/bot" + t.token + "/" + strings.TrimPrefix(path, "/")
 }
 
-// scrub removes the bot token from error text
+// scrub removes the bot token from error text while keeping errors.Is working
 func (t *transport) scrub(err error) error {
-	if err == nil || t.token == "" {
+	if err == nil || t.token == "" || !strings.Contains(err.Error(), t.token) {
 		return err
 	}
-	msg := err.Error()
-	if !strings.Contains(msg, t.token) {
-		return err
+	// rebuild *url.Error so errors.As (net.Error, Timeout) keeps working without exposing the token
+	if ue, ok := err.(*url.Error); ok {
+		return &url.Error{Op: ue.Op, URL: t.redact(ue.URL), Err: t.scrub(ue.Err)}
 	}
-	return errors.New(strings.ReplaceAll(msg, t.token, "<token>"))
+	return &scrubbedError{msg: t.redact(err.Error()), cause: err}
 }
+
+func (t *transport) redact(s string) string { return strings.ReplaceAll(s, t.token, "<token>") }
+
+// scrubbedError hides the original text; it matches the cause with errors.Is but never unwraps to it
+type scrubbedError struct {
+	msg   string
+	cause error
+}
+
+func (e *scrubbedError) Error() string        { return e.msg }
+func (e *scrubbedError) Is(target error) bool { return errors.Is(e.cause, target) }
 
 // call executes a method with retry handling for rate limits and transient failures
 func (t *transport) call(ctx context.Context, method string, params map[string]any, business bool, out any) error {
@@ -79,7 +91,9 @@ func (t *transport) call(ctx context.Context, method string, params map[string]a
 		}
 		began := time.Now()
 		err := t.once(ctx, method, params, business, out)
-		t.brk.record(err)
+		if err == nil || ctx.Err() == nil { // a caller that gave up says nothing about Bale
+			t.brk.record(err)
+		}
 		if t.obs != nil {
 			if co, ok := t.obs.(ContextObserver); ok {
 				co.ObserveAPIContext(ctx, method, time.Since(began), err)
@@ -94,7 +108,7 @@ func (t *transport) call(ctx context.Context, method string, params map[string]a
 			return nil
 		}
 		wait, ok := t.retryDelay(method, err, attempt)
-		if !ok {
+		if !ok || ctx.Err() != nil || hasSingleUse(params) {
 			return err
 		}
 		t.log.Debug("retrying call", "method", method, "attempt", attempt+1, "wait", wait)
@@ -123,7 +137,8 @@ func (t *transport) retryDelay(method string, err error, attempt int) (time.Dura
 		}
 		return 0, false
 	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	// a cancelled caller is never retried; a per-attempt timeout is retried for idempotent calls only
+	if errors.Is(err, context.Canceled) || errors.Is(err, ErrReaderConsumed) {
 		return 0, false
 	}
 	// network level failure: only idempotent calls are retried to avoid duplicate sends
@@ -134,7 +149,7 @@ func (t *transport) retryDelay(method string, err error, attempt int) (time.Dura
 }
 
 func isSafeMethod(m string) bool {
-	return strings.HasPrefix(m, "get") || m == "answerCallbackQuery" || m == "deleteWebhook" || m == "setWebhook"
+	return strings.HasPrefix(m, "get") || strings.HasPrefix(m, "inquire") || m == "answerCallbackQuery" || m == "deleteWebhook" || m == "setWebhook"
 }
 
 func backoff(attempt int) time.Duration {
@@ -229,6 +244,16 @@ func (t *transport) once(ctx context.Context, method string, params map[string]a
 		}
 	}
 	return nil
+}
+
+// hasSingleUse reports an upload that cannot be sent a second time
+func hasSingleUse(params map[string]any) bool {
+	for _, v := range params {
+		if f, ok := v.(InputFile); ok && f.used != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // uploadKeys lists params that must travel as multipart file parts

@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/store/redisstore"
-	"github.com/PHX-Go/GoBale/x/orders"
-	"github.com/PHX-Go/GoBale/x/signed"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/store/redisstore"
+	"github.com/PHX-Go/GoBale/v2/x/orders"
+	"github.com/PHX-Go/GoBale/v2/x/signed"
 	"github.com/redis/go-redis/v9"
 )
 

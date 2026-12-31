@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
-	"github.com/PHX-Go/GoBale/x/broadcast"
-	"github.com/PHX-Go/GoBale/x/outbox"
-	"github.com/PHX-Go/GoBale/x/users"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/x/broadcast"
+	"github.com/PHX-Go/GoBale/v2/x/outbox"
+	"github.com/PHX-Go/GoBale/v2/x/users"
 )
 
 func seed(t *testing.T, tt *gobaletest.T, ids ...int64) *users.Registry {

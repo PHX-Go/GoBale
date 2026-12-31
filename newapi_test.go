@@ -20,7 +20,7 @@ func TestSendSticker(t *testing.T) {
 	// an animated sticker is uploaded as multipart
 	p := filepath.Join(t.TempDir(), "cat.tgs")
 	_ = os.WriteFile(p, []byte("TGSDATA"), 0o600)
-	if _, err := b.Send(1).Sticker(p).Go(); err != nil {
+	if _, err := b.Send(1).Sticker(FilePath(p)).Go(); err != nil {
 		t.Fatal(err)
 	}
 	c := f.last("sendSticker")

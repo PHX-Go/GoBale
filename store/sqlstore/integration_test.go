@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // To run against a real database without adding drivers to go.mod, link your driver in a temporary test

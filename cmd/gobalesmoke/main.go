@@ -1,6 +1,6 @@
 // Command gobalesmoke runs live smoke checks against the Bale Bot API (and optionally Safir).
 //
-//	BOT_TOKEN=... SMOKE_CHAT_ID=... go run github.com/PHX-Go/GoBale/cmd/gobalesmoke
+//	BOT_TOKEN=... SMOKE_CHAT_ID=... go run github.com/PHX-Go/GoBale/v2/cmd/gobalesmoke
 package main
 
 import (
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }

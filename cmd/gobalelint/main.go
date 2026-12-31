@@ -2,7 +2,7 @@
 // It uses type checking (go/types) via `go list -export` when run on packages, catching both unexecuted
 // expression chains and chain variables that are never terminated.
 //
-//	go run github.com/PHX-Go/GoBale/cmd/gobalelint ./...
+//	go run github.com/PHX-Go/GoBale/v2/cmd/gobalelint ./...
 package main
 
 import (

@@ -6,11 +6,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"net"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // Verdict tells the queue what to do with a failed job
@@ -303,8 +304,12 @@ func DefaultClassify(err error) Verdict {
 	switch {
 	case err == nil:
 		return Fail
-	case errors.Is(err, ErrJobPanic), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, ErrJobPanic), errors.Is(err, context.Canceled):
 		return Fail
+	case neverSent(err):
+		return Retry
+	case errors.Is(err, context.DeadlineExceeded):
+		return Fail // the request may have reached Bale, retrying could send it twice
 	case errors.Is(err, gobale.ErrCircuitOpen):
 		return Retry
 	case gobale.IsForbidden(err):
@@ -321,12 +326,18 @@ func DefaultClassify(err error) Verdict {
 		return Fail
 	}
 	for _, bad := range []error{gobale.ErrEmptyMessage, gobale.ErrNoChat, gobale.ErrCallbackDataTooLong, gobale.ErrConflictingContent,
-		gobale.ErrConflictingKeyboards, gobale.ErrInvalidButton, gobale.ErrFileTooLarge, gobale.ErrCaptionTooLong, gobale.ErrInvalidPhone} {
+		gobale.ErrConflictingKeyboards, gobale.ErrInvalidButton, gobale.ErrFileTooLarge, gobale.ErrCaptionTooLong, gobale.ErrInvalidPhone, gobale.ErrReaderConsumed} {
 		if errors.Is(err, bad) {
 			return Fail
 		}
 	}
 	return Retry // network trouble
+}
+
+// neverSent reports a failure while connecting, before anything left this machine
+func neverSent(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
 
 // ---- Bale sender ----

@@ -8,7 +8,7 @@ package main
 import (
 	"os"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 func main() {
@@ -31,20 +31,22 @@ func main() {
 ## نصب
 
 ```bash
-go get github.com/PHX-Go/GoBale
+go get github.com/PHX-Go/GoBale/v2
 ```
 
 ## امکانات اصلی
 
 - **مسیریابی کامل:** `Cmd` (با alias، پیشوند دلخواه، پرچم‌های `Flag` و `/cmd@bot`)، `DeepLink`، `Unknown`، `Text`، `Regex`، `Callback` (`x`، `x:*`، `x:{id}` و دادهٔ تایپ‌دار `NewData[T]`)، `UnknownCallback`، `State`، `Photo/Video/Audio/Voice/Document/Animation/Sticker/Contact/Location`، `Join/Leave/TopicCreated/Payment/WebApp/PreCheckout`، `Msg` و `Edit`.
 - **میدل‌ور، فیلتر و کنترل خطا:** `Use`، `Group`، `Guard`، `Filter`های ترکیبی (`When` / `Unless` / `If` / `And` / `Or` / `Not`)، `DoE` و `UserErr`، `Cooldown`، `RateLimit`، `DistributedRateLimit`، `CallbackDebounce`، `CollectMediaGroup` و `Logger`.
-- **ارسال و ویرایش:** متن با تقسیم خودکار بالای ۴۰۹۶ کاراکتر، رسانه و استیکر (`.tgs` و ثابت)، آلبوم (`Album`)، موقعیت، مخاطب، `ForwardTo`/`CopyTo`، حذف خودکار (`Temp`)، مدیریت خودکار فایل (`file_id` / URL / مسیر محلی / بایت) و تمدید خودکار وضعیت فعالیت (`KeepTyping` / `WithTyping`).
+- **ارسال و ویرایش:** متن با تقسیم خودکار بالای ۴۰۹۶ کاراکتر، رسانه و استیکر (`.tgs` و ثابت)، آلبوم (`Album`)، موقعیت، مخاطب، `ForwardTo`/`CopyTo`، حذف خودکار (`Temp`)، مدیریت خودکار فایل (`file_id` / URL / `FilePath` / بایت) و تمدید خودکار وضعیت فعالیت (`KeepTyping` / `WithTyping`).
 - **دکمه‌ها و جداکننده:** `Buttons`، `Grid`، `Confirm`، رنگ‌های `Primary/Success/Danger`، `Disabled`، `Copy`، `WebApp`، کیبورد ریپلای (`ReplyMenu` / `RemoveMenu`) و جداکنندهٔ مرکزی `{sep}`.
 - **مدیریت چت و پروفایل:** `Chat()` (مسدودسازی، ارتقا/تنزل، سنجاق، لینک دعوت، خروج با `bot.Leave()` / `c.Leave()`)، `Topics()`، `Commands()`، `AskReview()` و `Profile()` (نام، توضیحات، تصویر و تنظیمات بات).
 - **سشن، FSM و چندزبانگی:** `c.SetState`، `c.Session()` با ذخیره‌سازی خودکار و `I18n` (`NewI18n`، `c.T`، `c.SetLang`).
 - **ذخیره‌سازی بدون وابستگی:** `MemoryStore`، `FileStore`، `store/sqlstore` (PostgreSQL، SQLite و MySQL همراه با مهاجرت نسخه‌دار) و `store/redisstore` (کلاینت داخلی RESP2 و پشتیبانی از `Locker` / `OnceStore` توزیع‌شده به همراه مثال آداپتور `go-redis` برای Cluster/Sentinel) — جزئیات در [docs/STORAGE.md](docs/STORAGE.md).
 - **سرویس‌های بله:** پرداخت کیف‌پولی (`Pay`، `PreCheckout`، `Inquire`)، سرویس `Safir` (OTP عددی، قالب، پیام رمزدار، آپلود استریمی تا ۵۰۰MB)، `Business()`، `MiniApp()` (`Verify` همراه `ChatType`/`ChatInstance` و `Middleware`)، `Link()` (`ble.ir`) و استخراج UTF-16 در `MessageEntity`.
 - **پایداری و مقیاس چندسروری:** اجرای هم‌زمان چت‌ها با حفظ ترتیب در هر چت، خاموشی امن، حذف تکرار آپدیت، `ChatRate` و `DistributedChatRate`، `Locker` و `OnceStore` توزیع‌شده، `CircuitBreaker`، `Observer` / `ContextObserver`، ضبط و بازپخش (`Recorder`/`Replay`) و اجرای چند بات (`Fleet`).
+
+- **کیف پول و استیکرست:** بازگشت وجه، موجودی، تاریخچه، تسویه (`bot.Wallet`) و ساخت استیکرست (`bot.Stickers`).
 
 ## افزونه‌ها و ابزارها (`x/*`، `gobaletest`، `cmd/*`)
 
@@ -58,13 +60,13 @@ go get github.com/PHX-Go/GoBale
 
 ```bash
 # ساخت پروژهٔ جدید
-go run github.com/PHX-Go/GoBale/cmd/gobale new mybot -template shop
+go run github.com/PHX-Go/GoBale/v2/cmd/gobale new mybot -template shop
 
 # بررسی تایپ‌محور زنجیره‌های بدون .Go() یا .Do()
-go run github.com/PHX-Go/GoBale/cmd/gobalelint ./...
+go run github.com/PHX-Go/GoBale/v2/cmd/gobalelint ./...
 
 # تست دود زنده با بات واقعی
-BOT_TOKEN=... SMOKE_CHAT_ID=... go run github.com/PHX-Go/GoBale/cmd/gobalesmoke
+BOT_TOKEN=... SMOKE_CHAT_ID=... go run github.com/PHX-Go/GoBale/v2/cmd/gobalesmoke
 ```
 
 ## مستندات تکمیلی

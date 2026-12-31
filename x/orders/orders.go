@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // Status of an order
@@ -26,6 +26,7 @@ const (
 	Paid       Status = "paid"
 	Failed     Status = "failed"
 	Cancelled  Status = "cancelled"
+	Refunded   Status = "refunded"
 )
 
 // Order is a purchase
@@ -48,7 +49,7 @@ type Config struct {
 	ProviderToken string
 	// OnPaid is called exactly once per paid order; c is nil when payment was found by Reconcile
 	OnPaid func(o *Order, c *gobale.Ctx)
-	// OnFailed is called when an order ends as failed or cancelled
+	// OnFailed is called when an order ends as failed, cancelled or (found by Reconcile) refunded
 	OnFailed func(o *Order)
 }
 
@@ -209,7 +210,7 @@ func (o *Orders) Mount() *Orders {
 			_, _ = c.PreCheckout().Reject("خطای موقت؛ دوباره تلاش کنید").Go()
 		case ord == nil || ord.User != q.From.ID || ord.Amount != q.TotalAmount:
 			_, _ = c.PreCheckout().Reject("اطلاعات سفارش مطابقت ندارد").Go()
-		case ord.Status == Paid:
+		case ord.Status == Paid || ord.Status == Refunded:
 			_, _ = c.PreCheckout().Reject("این سفارش قبلاً پرداخت شده است").Go()
 		case ord.Status != Pending && ord.Status != Authorized:
 			_, _ = c.PreCheckout().Reject("این سفارش دیگر معتبر نیست").Go()
@@ -240,7 +241,7 @@ func (o *Orders) markPaid(ctx context.Context, id int64, charge string, amount i
 		return false
 	}
 	ord, err := o.Get(ctx, id)
-	if err != nil || ord == nil || ord.Status == Paid || amount != ord.Amount {
+	if err != nil || ord == nil || ord.Status == Paid || ord.Status == Refunded || amount != ord.Amount {
 		unlock()
 		if ord != nil && ord.Status == Paid {
 			o.bot.Logger().Debug("duplicate payment receipt ignored", "order", id)
@@ -293,17 +294,21 @@ func (o *Orders) Reconcile(ctx context.Context, grace, expire time.Duration) (in
 				continue
 			}
 			switch tx.Status {
-			case gobale.TxPaid:
-				if o.markPaid(ctx, id, "", ord.Amount, nil) {
+			case gobale.TxPaid, gobale.TxPartiallyRefunded:
+				if o.markPaid(ctx, id, tx.ProviderPaymentChargeID, ord.Amount, nil) {
 					changed++
 				}
-			case gobale.TxFailed, gobale.TxRejected:
+			case gobale.TxFailed, gobale.TxRejected, gobale.TxRefunded:
+				final := Failed
+				if tx.Status == gobale.TxRefunded {
+					final = Refunded
+				}
 				unlock, locked := o.lock(ctx, id)
 				if !locked {
 					continue
 				}
 				cur, _ := o.Get(ctx, id)
-				ok := cur != nil && cur.Status == Authorized && o.fail(ctx, cur, Failed)
+				ok := cur != nil && cur.Status == Authorized && o.fail(ctx, cur, final)
 				unlock()
 				if ok {
 					changed++
@@ -329,6 +334,48 @@ func (o *Orders) Reconcile(ctx context.Context, grace, expire time.Duration) (in
 		}
 	}
 	return changed, nil
+}
+
+// Refund returns all (amount 0) or part of a paid order to the payer and records it. The order becomes
+// Refunded once the whole amount has been returned; partial totals are kept in Meta["refunded"].
+// If the call fails without an answer, check Pay().Inquire(order.TxID) before trying again.
+func (o *Orders) Refund(ctx context.Context, id, amount int64) error {
+	unlock, locked := o.lock(ctx, id)
+	if !locked {
+		return errors.New("orders: order is busy")
+	}
+	defer unlock()
+	ord, err := o.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if ord == nil || ord.Status != Paid || ord.TxID == "" {
+		return errors.New("orders: only a paid order can be refunded")
+	}
+	done, _ := strconv.ParseInt(ord.Meta["refunded"], 10, 64)
+	left := ord.Amount - done
+	if amount < 0 || amount > left {
+		return errors.New("orders: refund exceeds the remaining amount")
+	}
+	if amount == 0 {
+		amount = left
+	}
+	send := amount
+	if done == 0 && amount == ord.Amount {
+		send = 0 // full refund
+	}
+	if _, err := o.bot.Pay(ord.User).Refund(ord.User, ord.TxID, send).Context(ctx).Go(); err != nil {
+		return err
+	}
+	done += amount
+	if ord.Meta == nil {
+		ord.Meta = map[string]string{}
+	}
+	ord.Meta["refunded"] = strconv.FormatInt(done, 10)
+	if done >= ord.Amount {
+		ord.Status = Refunded
+	}
+	return save(ctx, o, ord)
 }
 
 // StartReconciler runs Reconcile every interval until ctx ends

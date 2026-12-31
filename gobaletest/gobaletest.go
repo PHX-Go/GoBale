@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // Token is the bot token used by the fake bot
@@ -335,6 +335,20 @@ func (t *T) handle(method string, p map[string]any) any {
 		return true
 	case "getUpdates":
 		return []any{}
+	case "uploadStickerFile":
+		return map[string]any{"file_id": "sticker-file", "file_unique_id": "sticker-file"}
+	case "refundTransaction":
+		return map[string]any{"id": "refund-1", "user_id": p["user_id"], "amount": p["amount"]}
+	case "getWalletTransactions":
+		return map[string]any{"records": []any{}}
+	case "getWalletBalance":
+		return map[string]any{"balance": 0, "currency": "IRR"}
+	case "settlement":
+		return map[string]any{"reference_id": "settlement-1", "currency": "IRR"}
+	case "inquireSettlement":
+		return map[string]any{"status": "pending", "reference_id": "settlement-1", "currency": "IRR"}
+	case "setDailyCashout":
+		return map[string]any{"enabled": p["enabled"]}
 	}
 	return true
 }

@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // Client is the tiny surface the store needs from any Redis library

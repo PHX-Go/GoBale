@@ -82,7 +82,7 @@ func TestUploadIsMultipartAndSizeChecked(t *testing.T) {
 	f.results["sendPhoto"] = okMsg
 	p := filepath.Join(t.TempDir(), "a.txt")
 	_ = os.WriteFile(p, []byte("hello"), 0o600)
-	if _, err := b.Send(1).Doc(p).Caption("cap").Go(); err != nil {
+	if _, err := b.Send(1).Doc(FilePath(p)).Caption("cap").Go(); err != nil {
 		t.Fatal(err)
 	}
 	c := f.last("sendDocument")

@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
-	"github.com/PHX-Go/GoBale/x/acl"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/x/acl"
 )
 
 func TestRolesHierarchyOwnersAndGuards(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 )
 
 // Upload limits documented by Bale for multipart uploads
@@ -30,6 +31,7 @@ type InputFile struct {
 	name  string
 	size  int64
 	open  func() (io.ReadCloser, error)
+	used  *atomic.Bool // non-nil for single-use sources
 }
 
 // FileID references a file already stored on Bale servers (recommended)
@@ -57,9 +59,14 @@ func FileBytes(name string, data []byte) InputFile {
 	}}
 }
 
-// FileReader uploads data from a reader (single use, cannot be retried)
+// FileReader uploads data from a reader. The reader is consumed once: the request is not retried
+// (a 429 is returned to the caller) and reusing the same InputFile fails with ErrReaderConsumed.
 func FileReader(name string, r io.Reader) InputFile {
-	return InputFile{kind: fileUpload, name: name, size: -1, open: func() (io.ReadCloser, error) {
+	used := new(atomic.Bool)
+	return InputFile{kind: fileUpload, name: name, size: -1, used: used, open: func() (io.ReadCloser, error) {
+		if used.Swap(true) {
+			return nil, ErrReaderConsumed
+		}
 		if rc, ok := r.(io.ReadCloser); ok {
 			return rc, nil
 		}
@@ -70,7 +77,7 @@ func FileReader(name string, r io.Reader) InputFile {
 // IsUpload reports whether the file will be sent as multipart
 func (f InputFile) IsUpload() bool { return f.kind == fileUpload }
 
-// toInputFile normalizes strings and InputFile values; strings are auto-detected
+// toInputFile normalizes strings and InputFile values. A string is an http(s) URL or a file_id, never a local\n// path: uploading needs an explicit FilePath, so user-controlled text cannot leak files from disk.
 func toInputFile(v any) (InputFile, error) {
 	switch t := v.(type) {
 	case InputFile:
@@ -83,8 +90,6 @@ func toInputFile(v any) (InputFile, error) {
 		switch {
 		case strings.HasPrefix(t, "http://") || strings.HasPrefix(t, "https://"):
 			return FileURL(t), nil
-		case isLocalFile(t):
-			return FilePath(t), nil
 		case t != "":
 			return FileID(t), nil
 		}
@@ -92,14 +97,6 @@ func toInputFile(v any) (InputFile, error) {
 		return FileBytes("file", t), nil
 	}
 	return InputFile{}, fmt.Errorf("gobale: unsupported file value %T", v)
-}
-
-func isLocalFile(p string) bool {
-	if len(p) > 4096 || strings.ContainsAny(p, "\n\r") {
-		return false
-	}
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir()
 }
 
 // param converts the file into a request parameter value

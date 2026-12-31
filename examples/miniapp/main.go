@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"os"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 func main() {

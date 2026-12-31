@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
 )
 
 func TestErrorReturningHandlers(t *testing.T) {

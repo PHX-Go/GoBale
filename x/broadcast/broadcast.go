@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/x/outbox"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/x/outbox"
 )
 
 // ErrRunning is returned when a campaign with the same id is already executing

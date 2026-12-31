@@ -1,6 +1,6 @@
 // Command gobale scaffolds new bot projects:
 //
-//	go run github.com/PHX-Go/GoBale/cmd/gobale new mybot -template shop
+//	go run github.com/PHX-Go/GoBale/v2/cmd/gobale new mybot -template shop
 package main
 
 import (
@@ -112,7 +112,7 @@ func run(args []string, out, errw io.Writer) int {
 	}
 	fmt.Fprintf(out, "\nNext steps:\n  cd %s\n  cp .env.example .env   # put your BOT_TOKEN in it\n", dir)
 	if d.Replace == "" {
-		fmt.Fprintln(out, "  go get github.com/PHX-Go/GoBale@latest && go mod tidy")
+		fmt.Fprintln(out, "  go get github.com/PHX-Go/GoBale/v2@latest && go mod tidy")
 	}
 	fmt.Fprintln(out, "  go run .")
 	return 0

@@ -5,9 +5,9 @@ var common = map[string]string{
 
 go 1.26
 [[if .Replace]]
-require github.com/PHX-Go/GoBale v0.0.0
+require github.com/PHX-Go/GoBale/v2 v2.0.0
 
-replace github.com/PHX-Go/GoBale => [[.Replace]]
+replace github.com/PHX-Go/GoBale/v2 => [[.Replace]]
 [[end]]`,
 	".gitignore":   ".env\nsessions.json\n*.exe\n",
 	".env.example": "BOT_TOKEN=123456789:PUT_YOUR_TOKEN_HERE\nOWNER_ID=\nWALLET_TOKEN=\n",
@@ -42,9 +42,9 @@ import (
 	"os"
 	"strconv"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/x/flow"
-	"github.com/PHX-Go/GoBale/x/users"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/x/flow"
+	"github.com/PHX-Go/GoBale/v2/x/users"
 )
 
 func newBot() *gobale.Bot {
@@ -86,8 +86,8 @@ func main() {
 import (
 	"testing"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/gobaletest"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
 )
 
 func TestStartShowsMenu(t *testing.T) {
@@ -106,7 +106,7 @@ import (
 	"os"
 	"strconv"
 
-	gobale "github.com/PHX-Go/GoBale"
+	gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 // ticketNS keeps "owner message id -> customer id" so replies find their way back
@@ -177,7 +177,7 @@ func main() {
 import (
 	"testing"
 
-	"github.com/PHX-Go/GoBale/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
 )
 
 func TestTicketRoundTrip(t *testing.T) {
@@ -194,7 +194,7 @@ func TestTicketRoundTrip(t *testing.T) {
 `,
 		"helpers_test.go": `package main
 
-import gobale "github.com/PHX-Go/GoBale"
+import gobale "github.com/PHX-Go/GoBale/v2"
 
 func replyTo(id int64, text string) *gobale.Update {
 	return &gobale.Update{Message: &gobale.Message{
@@ -212,10 +212,10 @@ import (
 	"os"
 	"strconv"
 
-	gobale "github.com/PHX-Go/GoBale"
-	"github.com/PHX-Go/GoBale/x/fa"
-	"github.com/PHX-Go/GoBale/x/orders"
-	"github.com/PHX-Go/GoBale/x/pager"
+	gobale "github.com/PHX-Go/GoBale/v2"
+	"github.com/PHX-Go/GoBale/v2/x/fa"
+	"github.com/PHX-Go/GoBale/v2/x/orders"
+	"github.com/PHX-Go/GoBale/v2/x/pager"
 )
 
 type product struct {
@@ -293,7 +293,7 @@ func main() {
 import (
 	"testing"
 
-	"github.com/PHX-Go/GoBale/gobaletest"
+	"github.com/PHX-Go/GoBale/v2/gobaletest"
 )
 
 func TestBuyFlow(t *testing.T) {

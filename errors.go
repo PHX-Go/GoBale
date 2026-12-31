@@ -11,6 +11,7 @@ var (
 	ErrNoChat              = errors.New("gobale: missing chat destination")
 	ErrEmptyMessage        = errors.New("gobale: nothing to send")
 	ErrFileTooLarge        = errors.New("gobale: file exceeds Bale upload limit")
+	ErrReaderConsumed      = errors.New("gobale: FileReader source was already consumed")
 	ErrCallbackDataTooLong = errors.New("gobale: callback_data exceeds 64 bytes")
 	ErrBusinessUnsupported = errors.New("gobale: not supported by the business API (private chats, file_id media and basic send methods only)")
 	ErrInvalidToken        = errors.New("gobale: bot token format is invalid")

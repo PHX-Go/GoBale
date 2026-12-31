@@ -43,7 +43,7 @@ GoBale کتابخانهٔ Go برای ساخت بازو در **بله** است �
 ## 1. نصب، تنظیم `.env` و شروع سریع
 
 ```bash
-go get github.com/PHX-Go/GoBale
+go get github.com/PHX-Go/GoBale/v2
 ```
 
 ### پیش‌نیازها
@@ -74,7 +74,7 @@ package main
 import (
  "os"
 
- gobale "github.com/PHX-Go/GoBale"
+ gobale "github.com/PHX-Go/GoBale/v2"
 )
 
 func main() {
@@ -170,6 +170,7 @@ err := bot.Run().
  Go()
 ```
 
+- به‌صورت پیش‌فرض آپدیت پس از ورود به صف تأیید می‌شود. با `.AckAfterHandle()` تأیید پس از پایان handlerها انجام می‌شود تا با کرش چیزی گم نشود (handlerها باید idempotent باشند؛ آلبوم‌های بافرشده در `CollectMediaGroup` پوشش داده نمی‌شوند).
 - پیش از شروع حلقه، `deleteWebhook` فراخوانی می‌شود تا تداخلی با وب‌هوک قبلی نباشد.
 - خطای شبکه با backoff نمایی تا ۳۰ ثانیه تکرار می‌شود؛ خطای `401`/`404` متوقف شده و خطا برمی‌گرداند.
 - برای دریافت دستی آپدیت‌ها می‌توان از `bot.Updates().Offset(o).Limit(n).Timeout(s).Go()` استفاده کرد.
@@ -695,8 +696,23 @@ sep := c.Sep() // یا bot.Sep() یا gobale.Separator("─", 10)
 
 - رشتهٔ `file_id` (پیشنهادی، بدون سقف نرخ آپلود)
 - رشتهٔ URL (`http://` یا `https://`)
-- مسیر فایل روی دیسک
 - `gobale.FileID(id)`، `gobale.FileURL(u)`، `gobale.FilePath(p)`، `gobale.FileBytes(name, b)`، `gobale.FileReader(name, r)`
+
+> رشتهٔ معمولی **هرگز** فایل محلی را آپلود نمی‌کند؛ برای آپلود از دیسک فقط `gobale.FilePath(p)` را به کار ببرید.
+> `FileReader` یک‌بارمصرف است: درخواست تکرار نمی‌شود (حتی با 429) و استفادهٔ دوباره `ErrReaderConsumed` برمی‌گرداند.
+
+### استیکرست
+
+```go
+s := bot.Stickers(ownerID)
+file, err := s.Upload(gobale.FilePath("cat.png")).Go()
+ok, err := s.CreateSet("cats_by_mybot", "گربه‌ها",
+ gobale.InputSticker{Sticker: file.FileID, Format: "static", EmojiList: []string{"🐱"}},
+).Go()
+ok, err = s.AddToSet("cats_by_mybot", gobale.InputSticker{Sticker: gobale.FilePath("dog.png"), Format: "static"}).Go()
+```
+
+> مستندات بله فیلدهای `InputSticker` را ذکر نکرده است؛ ساختار آن مطابق API تلگرام است.
 
 ### دریافت و دانلود فایل
 
@@ -782,6 +798,30 @@ bot.On().Payment().Do(func(c *gobale.Ctx) {
 // استعلام تراکنش:
 tx, err := bot.Pay(0).Inquire(txID).Go()
 ```
+
+### بازگشت وجه
+
+```go
+// amount=0 یعنی کل مبلغ؛ مبلغ جزئی حداقل ۱۰۰۰ ریال
+r, err := bot.Pay(userID).Refund(userID, chargeID, 0).Go()
+```
+
+هر فراخوانی یک بازگشت وجه **جدید** است؛ اگر پاسخی نرسید، پیش از تکرار با `Inquire` وضعیت را بررسی کنید. متد سازگار با تلگرام: `RefundStar(userID, chargeID)`. در `x/orders` متد `Refund(ctx, orderID, amount)` وضعیت سفارش را هم ثبت می‌کند.
+
+### کیف پول و تسویه
+
+```go
+w := bot.Wallet(walletToken)
+balance, err := w.Balance().Go()
+history, err := w.Transactions().Page(1).Size(50).Between(from, to).Go()
+
+id := gobale.NewRequestID()           // پیش از ارسال ذخیره‌اش کنید
+res, err := w.Settle(id).Go()         // موفقیت یعنی «ثبت شد»، نه واریز نهایی
+status, err := w.InquireSettlement(id).Go() // پس از قطع پاسخ، با همان شناسه
+_, err = w.DailyCashout(true).Go()
+```
+
+`Balance`، `Settle`، `InquireSettlement` و `DailyCashout` فقط برای کیف پول تجاری جدیدِ متعلق به خود بازو کار می‌کنند.
 
 ---
 
@@ -960,7 +1000,7 @@ SQL_DRIVER=pgx SQL_DSN="postgres://..." SQL_DIALECT=postgres go test -tags=integ
 ### تست دود زنده روی سرور واقعی بله (`cmd/gobalesmoke`)
 
 ```bash
-BOT_TOKEN=123456:TOKEN SMOKE_CHAT_ID=987654 go run github.com/PHX-Go/GoBale/cmd/gobalesmoke
+BOT_TOKEN=123456:TOKEN SMOKE_CHAT_ID=987654 go run github.com/PHX-Go/GoBale/v2/cmd/gobalesmoke
 # برای تست هم‌زمان سفیر:
 # ... -safir-key="..." -safir-bot=123 -phone="09123456789"
 ```
@@ -968,8 +1008,8 @@ BOT_TOKEN=123456:TOKEN SMOKE_CHAT_ID=987654 go run github.com/PHX-Go/GoBale/cmd/
 ### تولید پروژه (`cmd/gobale`) و لینتر تایپ‌محور (`cmd/gobalelint`)
 
 ```bash
-go run github.com/PHX-Go/GoBale/cmd/gobale new mybot -template basic   # الگوها: basic, support, shop
-go run github.com/PHX-Go/GoBale/cmd/gobalelint ./...
+go run github.com/PHX-Go/GoBale/v2/cmd/gobale new mybot -template basic   # الگوها: basic, support, shop
+go run github.com/PHX-Go/GoBale/v2/cmd/gobalelint ./...
 ```
 
 `gobalelint` با تحلیل نوع `go/types` (از طریق `go list -export`) زنجیره‌های ناتمام را هم در عبارات مستقیم و هم در متغیرهای زنجیره‌ای (`s := c.Send().Text("x")` بدون `.Go()`) تشخیص می‌دهد و در صورت خطای کامپایل یا `go list`، پیام دقیق `stderr` را برمی‌گرداند.
@@ -1107,7 +1147,7 @@ if errors.Is(err, broadcast.ErrRunning) {
 ### `x/schedule`، `x/orders` و `x/obs`
 
 - **`x/schedule`:** زمان‌بند ماندگار (`At` / `After` / `Cancel`) و تکرارشونده (`Every` / `Daily`). در حالت چندنمونه‌ای با `gobale.OnceStore` (همراه بررسی قبلی `Load` برای `Cancel` بین‌نمونه‌ای) و fallback به `gobale.Locker` از اجرای تکراری جاب‌ها جلوگیری می‌کند و در خطاهای موقت با `nextTry` مجدداً تلاش می‌کند.
-- **`x/orders`:** مدیریت کامل سفارش با قفل توزیع‌شده (`gobale.Locker`)، تأیید idempotent پرداخت و مغایرت‌گیری دوره‌ای با `inquireTransaction` (`StartReconciler`).
+- **`x/orders`:** مدیریت کامل سفارش با قفل توزیع‌شده (`gobale.Locker`)، تأیید idempotent پرداخت، بازگشت وجه (`Refund`) و مغایرت‌گیری دوره‌ای با `inquireTransaction` (`StartReconciler`).
 - **`x/obs`:** خروجی Prometheus (`/metrics`)، `/healthz`، `/readyz` و ارسال گزارش خطا به مالک (`obs.NewReporter`).
 
 ---
@@ -1126,13 +1166,13 @@ import (
  "strconv"
  "time"
 
- gobale "github.com/PHX-Go/GoBale"
- "github.com/PHX-Go/GoBale/store/redisstore"
- "github.com/PHX-Go/GoBale/x/obs"
- "github.com/PHX-Go/GoBale/x/orders"
- "github.com/PHX-Go/GoBale/x/schedule"
- "github.com/PHX-Go/GoBale/x/support"
- "github.com/PHX-Go/GoBale/x/users"
+ gobale "github.com/PHX-Go/GoBale/v2"
+ "github.com/PHX-Go/GoBale/v2/store/redisstore"
+ "github.com/PHX-Go/GoBale/v2/x/obs"
+ "github.com/PHX-Go/GoBale/v2/x/orders"
+ "github.com/PHX-Go/GoBale/v2/x/schedule"
+ "github.com/PHX-Go/GoBale/v2/x/support"
+ "github.com/PHX-Go/GoBale/v2/x/users"
 )
 
 func main() {
